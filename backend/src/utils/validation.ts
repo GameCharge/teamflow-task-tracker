@@ -117,3 +117,11 @@ export const updateTaskStatusSchema = z.object({
   status: z.enum(['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'DONE']),
   prUrl: z.string().trim().optional(),
 });
+
+export const helpRequestSchema = z.object({
+  message: z
+    .string()
+    .trim()
+    .min(3, 'Опишите сложность подробнее (минимум 3 символа)')
+    .max(1000, 'Сообщение не должно превышать 1000 символов'),
+});

@@ -12,6 +12,7 @@ import {
   createTeamSchema,
 } from '../utils/validation';
 import * as teamService from '../services/team.service';
+import * as notificationService from '../services/notification.service';
 
 const param = (value: string | string[] | undefined): string =>
   Array.isArray(value) ? value[0] : (value ?? '');
@@ -112,6 +113,45 @@ router.post(
       const data = createTagSchema.parse(req.body);
       const tag = await teamService.createTag(param(req.params.teamId), data);
       res.status(201).json({ tag });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// GET /api/teams/:teamId/notifications - List notifications for current user
+router.get(
+  '/:teamId/notifications',
+  authenticate,
+  enforceTeamParam,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const notifications = await notificationService.listNotifications(
+        param(req.params.teamId),
+        req.user!
+      );
+      res.json({ notifications });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// PATCH /api/teams/:teamId/notifications/read - Mark notifications as read
+router.patch(
+  '/:teamId/notifications/read',
+  authenticate,
+  enforceTeamParam,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const notificationId =
+        typeof req.body?.notificationId === 'string' ? req.body.notificationId : undefined;
+      const result = await notificationService.markNotificationsRead(
+        param(req.params.teamId),
+        req.user!,
+        notificationId
+      );
+      res.json(result);
     } catch (err) {
       next(err);
     }

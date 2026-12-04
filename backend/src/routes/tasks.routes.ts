@@ -7,11 +7,13 @@ import {
 } from '../middleware/auth';
 import {
   createTaskSchema,
+  helpRequestSchema,
   unlockTaskSchema,
   updateTaskSchema,
   updateTaskStatusSchema,
 } from '../utils/validation';
 import * as taskService from '../services/task.service';
+import * as notificationService from '../services/notification.service';
 
 const param = (value: string | string[] | undefined): string =>
   Array.isArray(value) ? value[0] : (value ?? '');
@@ -141,6 +143,25 @@ router.patch(
       const data = updateTaskStatusSchema.parse(req.body);
       const task = await taskService.updateTaskStatus(param(req.params.taskId), req.user!, data);
       res.json({ task });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// POST /api/tasks/:taskId/help - Member notifies Team Lead about a blocker/difficulty
+router.post(
+  '/tasks/:taskId/help',
+  authenticate,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const data = helpRequestSchema.parse(req.body);
+      const notification = await notificationService.sendHelpRequest(
+        param(req.params.taskId),
+        req.user!,
+        data.message
+      );
+      res.status(201).json({ notification });
     } catch (err) {
       next(err);
     }

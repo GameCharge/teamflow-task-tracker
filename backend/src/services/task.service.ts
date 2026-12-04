@@ -1,10 +1,11 @@
-import { TaskStatus } from '@prisma/client';
+import { NotificationType, TaskStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { hashPassword, verifyPassword } from '../lib/crypto';
 import { signTaskUnlockToken, verifyTaskUnlockToken, type SessionPayload } from '../lib/jwt';
 import { AppError } from '../middleware/auth';
 import { emitToTeam } from '../lib/socket';
 import { isValidHttpUrl } from '../utils/validation';
+import { createAndEmitNotification } from './notification.service';
 
 const taskInclude = {
   assignee: {
@@ -168,6 +169,19 @@ export async function createTask(
   emitToTeam(teamId, 'task:created', serialized);
   emitToTeam(teamId, 'team:updated', { teamId });
 
+  if (validAssigneeId) {
+    await createAndEmitNotification({
+      teamId,
+      type: NotificationType.TASK_ASSIGNED,
+      targetRole: 'MEMBER',
+      targetMemberId: validAssigneeId,
+      senderName: 'Тимлид',
+      taskId: task.id,
+      taskTitle: task.title,
+      message: `Вам назначена новая задача «${task.title}»`,
+    });
+  }
+
   return serializeTask(task, { includeFullDescription: !task.isPasswordProtected });
 }
 
@@ -270,6 +284,19 @@ export async function updateTask(
   const serialized = serializeTask(updated, { includeFullDescription: false });
   emitToTeam(existing.teamId, 'task:updated', serialized);
   emitToTeam(existing.teamId, 'team:updated', { teamId: existing.teamId });
+
+  if (updated.assigneeId && updated.assigneeId !== existing.assigneeId) {
+    await createAndEmitNotification({
+      teamId: existing.teamId,
+      type: NotificationType.TASK_ASSIGNED,
+      targetRole: 'MEMBER',
+      targetMemberId: updated.assigneeId,
+      senderName: 'Тимлид',
+      taskId: updated.id,
+      taskTitle: updated.title,
+      message: `Вам назначена задача «${updated.title}»`,
+    });
+  }
 
   return serialized;
 }
