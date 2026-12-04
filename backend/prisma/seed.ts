@@ -11,11 +11,16 @@ async function main() {
     return;
   }
 
-  const [leadHash, memberHash, taskSecretHash] = await Promise.all([
-    hashPassword('lead1234'),
-    hashPassword('team1234'),
-    hashPassword('secret42'),
-  ]);
+  const [leadHash, memberHash, taskSecretHash, alexHash, mariaHash, dimaHash, elenaHash] =
+    await Promise.all([
+      hashPassword('lead1234'),
+      hashPassword('team1234'),
+      hashPassword('secret42'),
+      hashPassword('alex1234'),
+      hashPassword('maria1234'),
+      hashPassword('dima1234'),
+      hashPassword('elena1234'),
+    ]);
 
   const team = await prisma.team.create({
     data: {
@@ -24,10 +29,10 @@ async function main() {
       memberPasswordHash: memberHash,
       members: {
         create: [
-          { name: 'Алексей' },
-          { name: 'Мария' },
-          { name: 'Дмитрий' },
-          { name: 'Елена' },
+          { name: 'Алексей', passwordHash: alexHash },
+          { name: 'Мария', passwordHash: mariaHash },
+          { name: 'Дмитрий', passwordHash: dimaHash },
+          { name: 'Елена', passwordHash: elenaHash },
         ],
       },
       tags: {

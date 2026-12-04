@@ -102,6 +102,7 @@ export async function getTaskById(
 
 export async function createTask(
   teamId: string,
+  user: SessionPayload,
   input: {
     title: string;
     shortDescription: string;
@@ -118,9 +119,14 @@ export async function createTask(
     throw new AppError('Укажите пароль для защищенной задачи (минимум 2 символа)', 400);
   }
 
-  // Validate assignee belongs to this team
+  // Members can only create tasks assigned strictly to themselves
   let validAssigneeId: string | null = null;
-  if (input.assigneeId) {
+  if (user.role === 'MEMBER') {
+    if (!user.memberId) {
+      throw new AppError('Не удалось определить текущего участника', 403);
+    }
+    validAssigneeId = user.memberId;
+  } else if (input.assigneeId) {
     const member = await prisma.member.findFirst({
       where: { id: input.assigneeId, teamId, isActive: true },
     });
@@ -169,7 +175,7 @@ export async function createTask(
   emitToTeam(teamId, 'task:created', serialized);
   emitToTeam(teamId, 'team:updated', { teamId });
 
-  if (validAssigneeId) {
+  if (validAssigneeId && user.role === 'LEAD') {
     await createAndEmitNotification({
       teamId,
       type: NotificationType.TASK_ASSIGNED,

@@ -10,6 +10,7 @@ import {
   createMemberSchema,
   createTagSchema,
   createTeamSchema,
+  updateMemberPasswordSchema,
 } from '../utils/validation';
 import * as teamService from '../services/team.service';
 import * as notificationService from '../services/notification.service';
@@ -66,7 +67,7 @@ router.get(
   }
 );
 
-// POST /api/teams/:teamId/members - Add member (Team Lead only, max 5)
+// POST /api/teams/:teamId/members - Add member with personal password (Team Lead only, max 5)
 router.post(
   '/:teamId/members',
   authenticate,
@@ -75,8 +76,33 @@ router.post(
   async (req, res, next) => {
     try {
       const data = createMemberSchema.parse(req.body);
-      const member = await teamService.addMember(param(req.params.teamId), data.name);
+      const member = await teamService.addMember(
+        param(req.params.teamId),
+        data.name,
+        data.password
+      );
       res.status(201).json({ member });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// PATCH /api/teams/:teamId/members/:memberId/password - Update member personal password (Team Lead only)
+router.patch(
+  '/:teamId/members/:memberId/password',
+  authenticate,
+  enforceTeamParam,
+  requireTeamLead,
+  async (req, res, next) => {
+    try {
+      const data = updateMemberPasswordSchema.parse(req.body);
+      const result = await teamService.updateMemberPassword(
+        param(req.params.teamId),
+        param(req.params.memberId),
+        data.password
+      );
+      res.json(result);
     } catch (err) {
       next(err);
     }

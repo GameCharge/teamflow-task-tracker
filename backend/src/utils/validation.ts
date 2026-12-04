@@ -9,6 +9,25 @@ export function isValidHttpUrl(value: string): boolean {
   }
 }
 
+const memberInputSchema = z.union([
+  z
+    .string()
+    .trim()
+    .min(1, 'Имя участника не может быть пустым')
+    .max(50, 'Имя участника не должно превышать 50 символов'),
+  z.object({
+    name: z
+      .string()
+      .trim()
+      .min(1, 'Имя участника не может быть пустым')
+      .max(50, 'Имя участника не должно превышать 50 символов'),
+    password: z
+      .string()
+      .min(4, 'Пароль участника должен содержать минимум 4 символа')
+      .max(128, 'Пароль слишком длинный'),
+  }),
+]);
+
 export const createTeamSchema = z.object({
   masterPassword: z.string().min(1, 'Введите мастер-пароль системы'),
   name: z
@@ -23,15 +42,10 @@ export const createTeamSchema = z.object({
   memberPassword: z
     .string()
     .min(4, 'Общий пароль участников должен содержать минимум 4 символа')
-    .max(128, 'Пароль слишком длинный'),
+    .max(128, 'Пароль слишком длинный')
+    .optional(),
   members: z
-    .array(
-      z
-        .string()
-        .trim()
-        .min(1, 'Имя участника не может быть пустым')
-        .max(50, 'Имя участника не должно превышать 50 символов')
-    )
+    .array(memberInputSchema)
     .min(1, 'Добавьте хотя бы одного участника')
     .max(5, 'В команде может быть не более 5 участников'),
 });
@@ -54,6 +68,36 @@ export const createMemberSchema = z.object({
     .trim()
     .min(1, 'Введите имя участника')
     .max(50, 'Имя участника не должно превышать 50 символов'),
+  password: z
+    .string()
+    .min(4, 'Пароль участника должен содержать минимум 4 символа')
+    .max(128, 'Пароль слишком длинный'),
+});
+
+export const updateMemberPasswordSchema = z.object({
+  password: z
+    .string()
+    .min(4, 'Пароль участника должен содержать минимум 4 символа')
+    .max(128, 'Пароль слишком длинный'),
+});
+
+export const createBugReportSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(2, 'Укажите заголовок баг-репорта')
+    .max(140, 'Заголовок слишком длинный'),
+  description: z
+    .string()
+    .trim()
+    .min(3, 'Опишите проблему подробнее')
+    .max(10000, 'Описание слишком длинное'),
+  stepsToReproduce: z.string().trim().max(10000).optional().default(''),
+  tagId: z.string().nullable().optional(),
+});
+
+export const updateBugReportStatusSchema = z.object({
+  status: z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED']),
 });
 
 export const createTagSchema = z.object({

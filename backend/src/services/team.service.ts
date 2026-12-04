@@ -50,16 +50,24 @@ export async function createTeam(input: {
   masterPassword: string;
   name: string;
   leadPassword: string;
-  memberPassword: string;
-  members: string[];
+  memberPassword?: string;
+  members: Array<string | { name: string; password: string }>;
 }) {
   if (!verifyMasterPassword(input.masterPassword, env.masterPassword)) {
     throw new AppError('Неверный мастер-пароль системы', 403, 'INVALID_MASTER_PASSWORD');
   }
 
+  const normalized = input.members
+    .map((item) =>
+      typeof item === 'string'
+        ? { name: item.trim(), password: input.memberPassword ?? '' }
+        : { name: item.name.trim(), password: item.password }
+    )
+    .filter((m) => m.name.length > 0);
+
   const uniqueMembers = Array.from(
-    new Map(input.members.map((m) => [m.trim().toLowerCase(), m.trim()])).values()
-  ).filter(Boolean);
+    new Map(normalized.map((m) => [m.name.toLowerCase(), m])).values()
+  );
 
   if (uniqueMembers.length === 0) {
     throw new AppError('Добавьте хотя бы одного участника', 400);
@@ -68,18 +76,33 @@ export async function createTeam(input: {
     throw new AppError('В команде может быть не более 5 активных участников', 400);
   }
 
-  const [leadPasswordHash, memberPasswordHash] = await Promise.all([
+  for (const m of uniqueMembers) {
+    if (!m.password || m.password.length < 4) {
+      throw new AppError(
+        `Укажите пароль (минимум 4 символа) для участника «${m.name}»`,
+        400
+      );
+    }
+  }
+
+  const [leadPasswordHash, fallbackMemberHash, hashedMembers] = await Promise.all([
     hashPassword(input.leadPassword),
-    hashPassword(input.memberPassword),
+    hashPassword(input.memberPassword || uniqueMembers[0].password),
+    Promise.all(
+      uniqueMembers.map(async (m) => ({
+        name: m.name,
+        passwordHash: await hashPassword(m.password),
+      }))
+    ),
   ]);
 
   const team = await prisma.team.create({
     data: {
       name: input.name.trim(),
       leadPasswordHash,
-      memberPasswordHash,
+      memberPasswordHash: fallbackMemberHash,
       members: {
-        create: uniqueMembers.map((name) => ({ name })),
+        create: hashedMembers,
       },
       tags: {
         create: DEFAULT_TAGS.map((tag) => ({
@@ -121,7 +144,7 @@ export async function authenticateTeam(
     include: {
       members: {
         where: { isActive: true },
-        select: { id: true, name: true },
+        select: { id: true, name: true, passwordHash: true },
       },
     },
   });
@@ -158,9 +181,10 @@ export async function authenticateTeam(
     throw new AppError('Выбранный участник не найден в этой команде', 400, 'MEMBER_NOT_FOUND');
   }
 
-  const valid = await verifyPassword(input.password, team.memberPasswordHash);
+  const targetHash = member.passwordHash || team.memberPasswordHash;
+  const valid = await verifyPassword(input.password, targetHash);
   if (!valid) {
-    throw new AppError('Неверный пароль команды', 401, 'INVALID_CREDENTIALS');
+    throw new AppError('Неверный пароль участника', 401, 'INVALID_CREDENTIALS');
   }
 
   const token = signSessionToken({
@@ -233,7 +257,7 @@ export async function getTeamWorkspace(teamId: string) {
   };
 }
 
-export async function addMember(teamId: string, name: string) {
+export async function addMember(teamId: string, name: string, password: string) {
   const activeCount = await prisma.member.count({
     where: { teamId, isActive: true },
   });
@@ -246,6 +270,8 @@ export async function addMember(teamId: string, name: string) {
     where: { teamId, name: { equals: name.trim(), mode: 'insensitive' } },
   });
 
+  const passwordHash = await hashPassword(password);
+
   let member;
   if (existing) {
     if (existing.isActive) {
@@ -253,18 +279,36 @@ export async function addMember(teamId: string, name: string) {
     }
     member = await prisma.member.update({
       where: { id: existing.id },
-      data: { isActive: true, name: name.trim() },
+      data: { isActive: true, name: name.trim(), passwordHash },
       select: { id: true, name: true },
     });
   } else {
     member = await prisma.member.create({
-      data: { teamId, name: name.trim() },
+      data: { teamId, name: name.trim(), passwordHash },
       select: { id: true, name: true },
     });
   }
 
   emitToTeam(teamId, 'team:updated', { teamId });
   return { ...member, inProgressCount: 0 };
+}
+
+export async function updateMemberPassword(teamId: string, memberId: string, password: string) {
+  const member = await prisma.member.findFirst({
+    where: { id: memberId, teamId, isActive: true },
+  });
+
+  if (!member) {
+    throw new AppError('Участник не найден', 404, 'MEMBER_NOT_FOUND');
+  }
+
+  const passwordHash = await hashPassword(password);
+  await prisma.member.update({
+    where: { id: memberId },
+    data: { passwordHash },
+  });
+
+  return { success: true };
 }
 
 export async function removeMember(teamId: string, memberId: string) {

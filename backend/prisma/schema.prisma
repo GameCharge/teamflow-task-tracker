@@ -17,6 +17,13 @@ enum TaskStatus {
 enum NotificationType {
   TASK_ASSIGNED
   HELP_REQUEST
+  BUG_REPORT
+}
+
+enum BugReportStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
 }
 
 model Team {
@@ -31,14 +38,16 @@ model Team {
   tasks         Task[]
   tags          Tag[]
   notifications Notification[]
+  bugReports    BugReport[]
 }
 
 model Member {
-  id        String   @id @default(cuid())
-  teamId    String
-  name      String
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
+  id           String   @id @default(cuid())
+  teamId       String
+  name         String
+  passwordHash String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
 
   team  Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
   tasks Task[]
@@ -55,8 +64,9 @@ model Tag {
   isDefault Boolean  @default(false)
   createdAt DateTime @default(now())
 
-  team  Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  tasks TaskTag[]
+  team       Team        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  tasks      TaskTag[]
+  bugReports BugReport[]
 
   @@unique([teamId, name])
   @@index([teamId])
@@ -113,4 +123,23 @@ model Notification {
 
   @@index([teamId])
   @@index([teamId, targetMemberId])
+}
+
+model BugReport {
+  id               String          @id @default(cuid())
+  teamId           String
+  title            String
+  description      String
+  stepsToReproduce String          @default("")
+  tagId            String?
+  reporterName     String
+  reporterMemberId String?
+  status           BugReportStatus @default(OPEN)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  tag  Tag? @relation(fields: [tagId], references: [id], onDelete: SetNull)
+
+  @@index([teamId])
 }

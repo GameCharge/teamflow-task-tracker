@@ -39,16 +39,15 @@ router.get(
   }
 );
 
-// POST /api/teams/:teamId/tasks (Team Lead only)
+// POST /api/teams/:teamId/tasks (Team Lead creates any task; Member creates task only for self)
 router.post(
   '/teams/:teamId/tasks',
   authenticate,
   enforceTeamParam,
-  requireTeamLead,
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const data = createTaskSchema.parse(req.body);
-      const task = await taskService.createTask(param(req.params.teamId), data);
+      const task = await taskService.createTask(param(req.params.teamId), req.user!, data);
       res.status(201).json({ task });
     } catch (err) {
       next(err);
