@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Plus, Layers, RefreshCw } from 'lucide-react';
+import { Plus, RefreshCw } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import type { TeamSummary } from '../types';
 import { Button } from '../components/ui/Button';
@@ -36,9 +36,11 @@ export function TeamSelectPage() {
       <header className="border-b border-gray-200/80 bg-white">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-[#2563EB] flex items-center justify-center text-white">
-              <Layers className="w-4 h-4" />
-            </div>
+            <img
+              src="/logo.png"
+              alt="OneWay Tasks"
+              className="w-7 h-7 rounded-lg shadow-xs object-cover"
+            />
             <span className="text-sm font-semibold text-gray-900 tracking-tight">
               OneWay Tasks
             </span>

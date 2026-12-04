@@ -10,6 +10,11 @@
     font-family: var(--font-sans);
     color: #111827;
     background-color: #F8F9FA;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   button:not(:disabled) {

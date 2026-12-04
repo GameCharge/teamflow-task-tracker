@@ -1,0 +1,25 @@
+{
+  "name": "OneWay Tasks — Командный трекер задач",
+  "short_name": "OneWay Tasks",
+  "description": "Минималистичный мультикомандный трекер задач с мгновенным доступом",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F8F9FA",
+  "theme_color": "#2563EB",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
