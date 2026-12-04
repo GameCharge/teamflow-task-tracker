@@ -1,13 +1,25 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Plus, AlertCircle, Lock, GitPullRequest } from 'lucide-react';
+import {
+  Plus,
+  AlertCircle,
+  Lock,
+  GitPullRequest,
+  Bold,
+  Italic,
+  ListChecks,
+  Code,
+  Heading2,
+  Link2,
+} from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { api, ApiError } from '../../api/client';
 import type { Tag, Task, WorkspaceMember } from '../../types';
 import { getQuickDeadlineDate, toDateInputValue } from '../../utils/date';
 import { useToast } from '../../context/ToastContext';
+import { MarkdownContextMenu, type MarkdownAction } from './MarkdownContextMenu';
 
 interface TaskFormModalProps {
   open: boolean;
@@ -63,6 +75,98 @@ export function TaskFormModal({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const specTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const applyMarkdownFormat = (action: MarkdownAction) => {
+    const el = specTextareaRef.current;
+    const start = el ? el.selectionStart : fullDescription.length;
+    const end = el ? el.selectionEnd : fullDescription.length;
+    const selected = fullDescription.slice(start, end);
+    const before = fullDescription.slice(0, start);
+    const after = fullDescription.slice(end);
+    const needsLeadingNewline = start > 0 && !before.endsWith('\n') ? '\n' : '';
+
+    let inserted = '';
+    let cursorOffset = 0;
+
+    switch (action) {
+      case 'bold': {
+        const inner = selected || 'жирный текст';
+        inserted = `**${inner}**`;
+        cursorOffset = selected ? inserted.length : 2;
+        break;
+      }
+      case 'italic': {
+        const inner = selected || 'курсив';
+        inserted = `*${inner}*`;
+        cursorOffset = selected ? inserted.length : 1;
+        break;
+      }
+      case 'inlineCode': {
+        const inner = selected || 'код';
+        inserted = `\`${inner}\``;
+        cursorOffset = selected ? inserted.length : 1;
+        break;
+      }
+      case 'codeBlock': {
+        const inner = selected || '// ваш код';
+        inserted = `${needsLeadingNewline}\`\`\`ts\n${inner}\n\`\`\`\n`;
+        cursorOffset = inserted.length;
+        break;
+      }
+      case 'heading': {
+        const inner = selected || 'Раздел';
+        inserted = `${needsLeadingNewline}## ${inner}`;
+        cursorOffset = inserted.length;
+        break;
+      }
+      case 'checklist': {
+        const lines = selected
+          ? selected
+              .split('\n')
+              .map((l) => `- [ ] ${l}`)
+              .join('\n')
+          : '- [ ] Пункт чек-листа';
+        inserted = `${needsLeadingNewline}${lines}`;
+        cursorOffset = inserted.length;
+        break;
+      }
+      case 'bulletList': {
+        const lines = selected
+          ? selected
+              .split('\n')
+              .map((l) => `- ${l}`)
+              .join('\n')
+          : '- Пункт списка';
+        inserted = `${needsLeadingNewline}${lines}`;
+        cursorOffset = inserted.length;
+        break;
+      }
+      case 'quote': {
+        const inner = selected || 'Важное примечание';
+        inserted = `${needsLeadingNewline}> ${inner}`;
+        cursorOffset = inserted.length;
+        break;
+      }
+      case 'link': {
+        const inner = selected || 'Документация';
+        inserted = `[${inner}](https://)`;
+        cursorOffset = inserted.length - 1;
+        break;
+      }
+    }
+
+    const nextValue = before + inserted + after;
+    setFullDescription(nextValue);
+
+    requestAnimationFrame(() => {
+      if (!specTextareaRef.current) return;
+      specTextareaRef.current.focus();
+      const pos = start + cursorOffset;
+      specTextareaRef.current.setSelectionRange(pos, pos);
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -249,13 +353,86 @@ export function TaskFormModal({
           </div>
 
           {mdTab === 'write' ? (
-            <textarea
-              rows={6}
-              value={fullDescription}
-              onChange={(e) => setFullDescription(e.target.value)}
-              placeholder={'## Контекст\nОпишите требования...\n\n- [ ] Пункт чек-листа\n- Ссылка на Figma / GitHub'}
-              className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm font-mono bg-white focus:border-[#2563EB] focus:outline-none"
-            />
+            <div className="space-y-1.5">
+              {/* Quick formatting hint bar (also great on mobile where right-click isn't available) */}
+              <div className="flex flex-wrap items-center justify-between gap-1.5 px-2 py-1 rounded-t-lg border border-b-0 border-gray-200 bg-gray-50/80">
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => applyMarkdownFormat('bold')}
+                    className="p-1.5 rounded hover:bg-gray-200/70 text-gray-600 hover:text-gray-900"
+                    title="Жирный текст (**текст**)"
+                  >
+                    <Bold className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyMarkdownFormat('italic')}
+                    className="p-1.5 rounded hover:bg-gray-200/70 text-gray-600 hover:text-gray-900"
+                    title="Курсив (*текст*)"
+                  >
+                    <Italic className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyMarkdownFormat('heading')}
+                    className="p-1.5 rounded hover:bg-gray-200/70 text-gray-600 hover:text-gray-900"
+                    title="Заголовок (## )"
+                  >
+                    <Heading2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyMarkdownFormat('checklist')}
+                    className="p-1.5 rounded hover:bg-gray-200/70 text-gray-600 hover:text-gray-900"
+                    title="Чек-лист (- [ ])"
+                  >
+                    <ListChecks className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyMarkdownFormat('inlineCode')}
+                    className="p-1.5 rounded hover:bg-gray-200/70 text-gray-600 hover:text-gray-900"
+                    title="Код (`код`)"
+                  >
+                    <Code className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyMarkdownFormat('link')}
+                    className="p-1.5 rounded hover:bg-gray-200/70 text-gray-600 hover:text-gray-900"
+                    title="Ссылка ([текст](url))"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <span className="text-[11px] text-gray-400 hidden sm:inline">
+                  ПКМ в поле — меню форматирования и тегов
+                </span>
+              </div>
+
+              <textarea
+                ref={specTextareaRef}
+                rows={6}
+                value={fullDescription}
+                onChange={(e) => setFullDescription(e.target.value)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setContextMenuPos({ x: e.clientX, y: e.clientY });
+                }}
+                placeholder={'## Контекст\nОпишите требования...\n\n- [ ] Пункт чек-листа\n- Ссылка на Figma / GitHub\n\n(Нажмите ПКМ для быстрого добавления чек-листа, жирного текста, кода или тега)'}
+                className="w-full -mt-1.5 px-3 py-2 rounded-b-lg border border-gray-200 text-sm font-mono bg-white focus:border-[#2563EB] focus:outline-none"
+              />
+
+              <MarkdownContextMenu
+                position={contextMenuPos}
+                tags={tags}
+                selectedTagIds={selectedTagIds}
+                onAction={applyMarkdownFormat}
+                onToggleTag={toggleTag}
+                onClose={() => setContextMenuPos(null)}
+              />
+            </div>
           ) : (
             <div className="min-h-[144px] max-h-60 overflow-y-auto p-3 rounded-lg border border-gray-200 bg-gray-50/50 markdown-body">
               {fullDescription.trim() ? (
