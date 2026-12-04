@@ -4,6 +4,7 @@ import { api, ApiError } from '../api/client';
 import type { TeamSummary } from '../types';
 import { Button } from '../components/ui/Button';
 import { LanguageSwitcher } from '../components/ui/LanguageSwitcher';
+import { ThemeSwitcher } from '../components/ui/ThemeSwitcher';
 import { TeamCard } from '../components/teams/TeamCard';
 import { CreateTeamModal } from '../components/teams/CreateTeamModal';
 import { AuthTeamModal } from '../components/teams/AuthTeamModal';
@@ -51,6 +52,7 @@ export function TeamSelectPage() {
             </span>
           </div>
           <div className="flex items-center gap-2">
+            <ThemeSwitcher />
             <LanguageSwitcher />
             {isAddingTeam && user && (
               <Button variant="secondary" size="sm" onClick={cancelAddTeam}>

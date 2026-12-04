@@ -15,6 +15,10 @@ export const translations = {
     enable: 'Включить',
     open: 'Открыть',
     reset: 'Сбросить',
+    themeLabel: 'Тема оформления',
+    themeLight: 'Светлая тема',
+    themeSystem: 'Как в системе',
+    themeDark: 'Тёмная тема',
 
     // Team Select
     selectTeamTitle: 'Выберите команду',
@@ -260,6 +264,10 @@ export const translations = {
     enable: 'Enable',
     open: 'Open',
     reset: 'Reset',
+    themeLabel: 'Theme',
+    themeLight: 'Light theme',
+    themeSystem: 'System default',
+    themeDark: 'Dark theme',
 
     // Team Select
     selectTeamTitle: 'Select a team',

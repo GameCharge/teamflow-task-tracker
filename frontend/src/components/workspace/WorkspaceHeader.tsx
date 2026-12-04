@@ -12,6 +12,7 @@ import {
 import type { AppNotification, AuthUser, StoredSession, WorkspaceMember } from '../../types';
 import { Button } from '../ui/Button';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
+import { ThemeSwitcher } from '../ui/ThemeSwitcher';
 import { NotificationsDropdown } from './NotificationsDropdown';
 import { useI18n } from '../../context/LanguageContext';
 
@@ -161,6 +162,7 @@ export function WorkspaceHeader({
               <span>{isLead ? t('teamLead') : user.memberName}</span>
             </div>
 
+            <ThemeSwitcher />
             <LanguageSwitcher />
 
             <NotificationsDropdown
