@@ -1,0 +1,36 @@
+import http from 'http';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { env } from './config/env';
+import { initSocket } from './lib/socket';
+import teamsRoutes from './routes/teams.routes';
+import tasksRoutes from './routes/tasks.routes';
+import { errorHandler } from './middleware/errorHandler';
+
+const app = express();
+
+app.use(helmet());
+app.use(
+  cors({
+    origin: env.corsOrigin.split(',').map((o) => o.trim()),
+    credentials: true,
+  })
+);
+app.use(express.json({ limit: '1mb' }));
+
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+app.use('/api/teams', teamsRoutes);
+app.use('/api', tasksRoutes);
+
+app.use(errorHandler);
+
+const server = http.createServer(app);
+initSocket(server);
+
+server.listen(env.port, () => {
+  console.log(`OneWayTasks API running on http://localhost:${env.port}`);
+});

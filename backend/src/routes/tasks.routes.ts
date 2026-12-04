@@ -1,0 +1,150 @@
+import { Router } from 'express';
+import {
+  authenticate,
+  enforceTeamParam,
+  requireTeamLead,
+  type AuthenticatedRequest,
+} from '../middleware/auth';
+import {
+  createTaskSchema,
+  unlockTaskSchema,
+  updateTaskSchema,
+  updateTaskStatusSchema,
+} from '../utils/validation';
+import * as taskService from '../services/task.service';
+
+const param = (value: string | string[] | undefined): string =>
+  Array.isArray(value) ? value[0] : (value ?? '');
+
+const router = Router();
+
+// GET /api/teams/:teamId/tasks
+router.get(
+  '/teams/:teamId/tasks',
+  authenticate,
+  enforceTeamParam,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const memberIdFilter =
+        req.user?.role === 'LEAD' && typeof req.query.memberId === 'string' && req.query.memberId
+          ? req.query.memberId
+          : undefined;
+      const tasks = await taskService.listTeamTasks(param(req.params.teamId), memberIdFilter);
+      res.json({ tasks });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// POST /api/teams/:teamId/tasks (Team Lead only)
+router.post(
+  '/teams/:teamId/tasks',
+  authenticate,
+  enforceTeamParam,
+  requireTeamLead,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const data = createTaskSchema.parse(req.body);
+      const task = await taskService.createTask(param(req.params.teamId), data);
+      res.status(201).json({ task });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// GET /api/tasks/:taskId
+router.get('/tasks/:taskId', authenticate, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const unlockToken =
+      typeof req.headers['x-task-unlock-token'] === 'string'
+        ? req.headers['x-task-unlock-token']
+        : undefined;
+    const task = await taskService.getTaskById(param(req.params.taskId), req.user!, unlockToken);
+    res.json({ task });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/tasks/:taskId (Team Lead only)
+router.patch(
+  '/tasks/:taskId',
+  authenticate,
+  requireTeamLead,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const data = updateTaskSchema.parse(req.body);
+      const task = await taskService.updateTask(param(req.params.taskId), req.user!, data);
+      res.json({ task });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// DELETE /api/tasks/:taskId (Team Lead only)
+router.delete(
+  '/tasks/:taskId',
+  authenticate,
+  requireTeamLead,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const result = await taskService.deleteTask(param(req.params.taskId), req.user!);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// POST /api/tasks/:taskId/unlock
+router.post(
+  '/tasks/:taskId/unlock',
+  authenticate,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const data = unlockTaskSchema.parse(req.body);
+      const result = await taskService.unlockTask(
+        param(req.params.taskId),
+        req.user!,
+        data.password
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// POST /api/tasks/:taskId/take
+router.post(
+  '/tasks/:taskId/take',
+  authenticate,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const task = await taskService.takeTask(param(req.params.taskId), req.user!);
+      res.json({ task });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// PATCH /api/tasks/:taskId/status
+router.patch(
+  '/tasks/:taskId/status',
+  authenticate,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const data = updateTaskStatusSchema.parse(req.body);
+      const task = await taskService.updateTaskStatus(param(req.params.taskId), req.user!, data);
+      res.json({ task });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+export default router;

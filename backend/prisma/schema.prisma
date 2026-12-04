@@ -1,0 +1,91 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TaskStatus {
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  DONE
+}
+
+model Team {
+  id                 String   @id @default(cuid())
+  name               String   @unique
+  leadPasswordHash   String
+  memberPasswordHash String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  members Member[]
+  tasks   Task[]
+  tags    Tag[]
+}
+
+model Member {
+  id        String   @id @default(cuid())
+  teamId    String
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  team  Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  tasks Task[]
+
+  @@unique([teamId, name])
+  @@index([teamId])
+}
+
+model Tag {
+  id        String   @id @default(cuid())
+  teamId    String
+  name      String
+  color     String
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  team  Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  tasks TaskTag[]
+
+  @@unique([teamId, name])
+  @@index([teamId])
+}
+
+model Task {
+  id                  String     @id @default(cuid())
+  teamId              String
+  title               String
+  shortDescription    String
+  fullDescription     String     @default("")
+  status              TaskStatus @default(OPEN)
+  assigneeId          String?
+  deadline            DateTime?
+  requirePr           Boolean    @default(false)
+  prUrl               String?
+  isPasswordProtected Boolean    @default(false)
+  passwordHash        String?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  team     Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  assignee Member?   @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  tags     TaskTag[]
+
+  @@index([teamId])
+  @@index([assigneeId])
+}
+
+model TaskTag {
+  taskId String
+  tagId  String
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, tagId])
+}

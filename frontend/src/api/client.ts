@@ -1,0 +1,180 @@
+import type { AuthUser, Tag, Task, TaskStatus, TeamSummary, WorkspaceData, WorkspaceMember } from '../types';
+
+const API_BASE = '/api';
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function getAuthToken(): string | null {
+  return localStorage.getItem('onewaytasks_token');
+}
+
+export function getTaskUnlockToken(taskId: string): string | null {
+  return sessionStorage.getItem(`onewaytasks_unlock_${taskId}`);
+}
+
+export function setTaskUnlockToken(taskId: string, token: string): void {
+  sessionStorage.setItem(`onewaytasks_unlock_${taskId}`, token);
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  extraHeaders: Record<string, string> = {}
+): Promise<T> {
+  const token = getAuthToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...extraHeaders,
+  };
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+  });
+
+  const data = await res.json().catch(() => ({}));
+
+  if (!res.ok) {
+    throw new ApiError(data.error || 'Не удалось выполнить запрос', res.status, data.code);
+  }
+
+  return data as T;
+}
+
+export const api = {
+  // Teams
+  listTeams: () => request<{ teams: TeamSummary[] }>('/teams'),
+
+  createTeam: (payload: {
+    masterPassword: string;
+    name: string;
+    leadPassword: string;
+    memberPassword: string;
+    members: string[];
+  }) =>
+    request<{ team: TeamSummary }>('/teams', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  authTeam: (
+    teamId: string,
+    payload:
+      | { role: 'LEAD'; password: string }
+      | { role: 'MEMBER'; memberId: string; password: string }
+  ) =>
+    request<{ token: string; user: AuthUser }>(`/teams/${teamId}/auth`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getWorkspace: (teamId: string) =>
+    request<{ workspace: WorkspaceData }>(`/teams/${teamId}/workspace`),
+
+  // Members
+  addMember: (teamId: string, name: string) =>
+    request<{ member: WorkspaceMember }>(`/teams/${teamId}/members`, {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+
+  removeMember: (teamId: string, memberId: string) =>
+    request<{ success: boolean }>(`/teams/${teamId}/members/${memberId}`, {
+      method: 'DELETE',
+    }),
+
+  // Tags
+  createTag: (teamId: string, payload: { name: string; color: string }) =>
+    request<{ tag: Tag }>(`/teams/${teamId}/tags`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // Tasks
+  listTasks: (teamId: string, memberId?: string) => {
+    const query = memberId ? `?memberId=${encodeURIComponent(memberId)}` : '';
+    return request<{ tasks: Task[] }>(`/teams/${teamId}/tasks${query}`);
+  },
+
+  getTask: (taskId: string) => {
+    const unlockToken = getTaskUnlockToken(taskId);
+    const headers: Record<string, string> = {};
+    if (unlockToken) {
+      headers['X-Task-Unlock-Token'] = unlockToken;
+    }
+    return request<{ task: Task }>(`/tasks/${taskId}`, {}, headers);
+  },
+
+  createTask: (
+    teamId: string,
+    payload: {
+      title: string;
+      shortDescription: string;
+      fullDescription: string;
+      tagIds: string[];
+      assigneeId: string | null;
+      deadline: string | null;
+      requirePr: boolean;
+      isPasswordProtected: boolean;
+      password?: string;
+    }
+  ) =>
+    request<{ task: Task }>(`/teams/${teamId}/tasks`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateTask: (
+    taskId: string,
+    payload: {
+      title?: string;
+      shortDescription?: string;
+      fullDescription?: string;
+      tagIds?: string[];
+      assigneeId?: string | null;
+      deadline?: string | null;
+      requirePr?: boolean;
+      isPasswordProtected?: boolean;
+      password?: string;
+    }
+  ) =>
+    request<{ task: Task }>(`/tasks/${taskId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteTask: (taskId: string) =>
+    request<{ success: boolean }>(`/tasks/${taskId}`, {
+      method: 'DELETE',
+    }),
+
+  unlockTask: (taskId: string, password: string) =>
+    request<{ task: Task; unlockToken: string }>(`/tasks/${taskId}/unlock`, {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
+
+  takeTask: (taskId: string) =>
+    request<{ task: Task }>(`/tasks/${taskId}/take`, {
+      method: 'POST',
+    }),
+
+  updateTaskStatus: (taskId: string, status: TaskStatus, prUrl?: string) =>
+    request<{ task: Task }>(`/tasks/${taskId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, prUrl }),
+    }),
+};

@@ -1,0 +1,432 @@
+import { TaskStatus } from '@prisma/client';
+import { prisma } from '../lib/prisma';
+import { hashPassword, verifyPassword } from '../lib/crypto';
+import { signTaskUnlockToken, verifyTaskUnlockToken, type SessionPayload } from '../lib/jwt';
+import { AppError } from '../middleware/auth';
+import { emitToTeam } from '../lib/socket';
+import { isValidHttpUrl } from '../utils/validation';
+
+const taskInclude = {
+  assignee: {
+    select: {
+      id: true,
+      name: true,
+      isActive: true,
+    },
+  },
+  tags: {
+    include: {
+      tag: {
+        select: {
+          id: true,
+          name: true,
+          color: true,
+        },
+      },
+    },
+  },
+};
+
+type TaskWithRelations = Awaited<ReturnType<typeof prisma.task.findUnique>> & {
+  assignee: { id: string; name: string; isActive: boolean } | null;
+  tags: Array<{ tag: { id: string; name: string; color: string } }>;
+};
+
+function serializeTask(
+  task: NonNullable<TaskWithRelations>,
+  options: { includeFullDescription: boolean }
+) {
+  const canExposeFull = !task.isPasswordProtected || options.includeFullDescription;
+
+  return {
+    id: task.id,
+    teamId: task.teamId,
+    title: task.title,
+    shortDescription: task.shortDescription,
+    fullDescription: canExposeFull ? task.fullDescription : null,
+    isLocked: task.isPasswordProtected && !options.includeFullDescription,
+    status: task.status,
+    assigneeId: task.assigneeId,
+    assignee: task.assignee ? { id: task.assignee.id, name: task.assignee.name } : null,
+    deadline: task.deadline ? task.deadline.toISOString() : null,
+    requirePr: task.requirePr,
+    prUrl: task.prUrl,
+    isPasswordProtected: task.isPasswordProtected,
+    tags: task.tags.map((t) => t.tag),
+    createdAt: task.createdAt.toISOString(),
+    updatedAt: task.updatedAt.toISOString(),
+  };
+}
+
+export async function listTeamTasks(teamId: string, memberIdFilter?: string) {
+  const where: Record<string, unknown> = { teamId };
+  if (memberIdFilter) {
+    where.OR = [{ assigneeId: null }, { assigneeId: memberIdFilter }];
+  }
+
+  const tasks = await prisma.task.findMany({
+    where,
+    include: taskInclude,
+    orderBy: [{ createdAt: 'desc' }],
+  });
+
+  // Never expose fullDescription of password-protected tasks in list responses
+  return tasks.map((task) => serializeTask(task, { includeFullDescription: false }));
+}
+
+export async function getTaskById(
+  taskId: string,
+  user: SessionPayload,
+  unlockToken?: string
+) {
+  const task = await prisma.task.findUnique({
+    where: { id: taskId },
+    include: taskInclude,
+  });
+
+  if (!task) {
+    throw new AppError('Задача не найдена', 404, 'TASK_NOT_FOUND');
+  }
+
+  if (task.teamId !== user.teamId) {
+    throw new AppError('Нет доступа к задаче другой команды', 403, 'TEAM_ISOLATION_VIOLATION');
+  }
+
+  const isUnlocked =
+    !task.isPasswordProtected ||
+    (Boolean(unlockToken) && verifyTaskUnlockToken(unlockToken!, task.id, user.teamId));
+
+  return serializeTask(task, { includeFullDescription: isUnlocked });
+}
+
+export async function createTask(
+  teamId: string,
+  input: {
+    title: string;
+    shortDescription: string;
+    fullDescription: string;
+    tagIds: string[];
+    assigneeId?: string | null;
+    deadline?: string | null;
+    requirePr: boolean;
+    isPasswordProtected: boolean;
+    password?: string;
+  }
+) {
+  if (input.isPasswordProtected && (!input.password || input.password.trim().length < 2)) {
+    throw new AppError('Укажите пароль для защищенной задачи (минимум 2 символа)', 400);
+  }
+
+  // Validate assignee belongs to this team
+  let validAssigneeId: string | null = null;
+  if (input.assigneeId) {
+    const member = await prisma.member.findFirst({
+      where: { id: input.assigneeId, teamId, isActive: true },
+    });
+    if (!member) {
+      throw new AppError('Указанный исполнитель не принадлежит этой команде', 400);
+    }
+    validAssigneeId = member.id;
+  }
+
+  // Validate tags belong to this team
+  const uniqueTagIds = Array.from(new Set(input.tagIds)).slice(0, 3);
+  if (uniqueTagIds.length > 0) {
+    const count = await prisma.tag.count({
+      where: { id: { in: uniqueTagIds }, teamId },
+    });
+    if (count !== uniqueTagIds.length) {
+      throw new AppError('Один или несколько тегов не принадлежат этой команде', 400);
+    }
+  }
+
+  const passwordHash =
+    input.isPasswordProtected && input.password
+      ? await hashPassword(input.password)
+      : null;
+
+  const task = await prisma.task.create({
+    data: {
+      teamId,
+      title: input.title.trim(),
+      shortDescription: input.shortDescription.trim(),
+      fullDescription: input.fullDescription ?? '',
+      status: validAssigneeId ? TaskStatus.ASSIGNED : TaskStatus.OPEN,
+      assigneeId: validAssigneeId,
+      deadline: input.deadline ? new Date(input.deadline) : null,
+      requirePr: input.requirePr,
+      isPasswordProtected: input.isPasswordProtected,
+      passwordHash,
+      tags: {
+        create: uniqueTagIds.map((tagId) => ({ tagId })),
+      },
+    },
+    include: taskInclude,
+  });
+
+  const serialized = serializeTask(task, { includeFullDescription: false });
+  emitToTeam(teamId, 'task:created', serialized);
+  emitToTeam(teamId, 'team:updated', { teamId });
+
+  return serializeTask(task, { includeFullDescription: !task.isPasswordProtected });
+}
+
+export async function updateTask(
+  taskId: string,
+  user: SessionPayload,
+  input: {
+    title?: string;
+    shortDescription?: string;
+    fullDescription?: string;
+    tagIds?: string[];
+    assigneeId?: string | null;
+    deadline?: string | null;
+    requirePr?: boolean;
+    isPasswordProtected?: boolean;
+    password?: string;
+  }
+) {
+  const existing = await prisma.task.findUnique({
+    where: { id: taskId },
+  });
+
+  if (!existing) {
+    throw new AppError('Задача не найдена', 404, 'TASK_NOT_FOUND');
+  }
+  if (existing.teamId !== user.teamId) {
+    throw new AppError('Нет доступа к задаче другой команды', 403, 'TEAM_ISOLATION_VIOLATION');
+  }
+
+  const data: Record<string, unknown> = {};
+
+  if (input.title !== undefined) data.title = input.title.trim();
+  if (input.shortDescription !== undefined) data.shortDescription = input.shortDescription.trim();
+  if (input.fullDescription !== undefined) data.fullDescription = input.fullDescription;
+  if (input.requirePr !== undefined) data.requirePr = input.requirePr;
+  if (input.deadline !== undefined) {
+    data.deadline = input.deadline ? new Date(input.deadline) : null;
+  }
+
+  if (input.assigneeId !== undefined) {
+    if (input.assigneeId === null) {
+      data.assigneeId = null;
+      if (existing.status !== TaskStatus.DONE) {
+        data.status = TaskStatus.OPEN;
+      }
+    } else {
+      const member = await prisma.member.findFirst({
+        where: { id: input.assigneeId, teamId: existing.teamId, isActive: true },
+      });
+      if (!member) {
+        throw new AppError('Указанный исполнитель не принадлежит этой команде', 400);
+      }
+      data.assigneeId = member.id;
+      if (existing.status === TaskStatus.OPEN) {
+        data.status = TaskStatus.ASSIGNED;
+      }
+    }
+  }
+
+  if (input.isPasswordProtected !== undefined) {
+    data.isPasswordProtected = input.isPasswordProtected;
+    if (!input.isPasswordProtected) {
+      data.passwordHash = null;
+    } else if (input.password && input.password.trim().length > 0) {
+      if (input.password.trim().length < 2) {
+        throw new AppError('Пароль задачи должен содержать минимум 2 символа', 400);
+      }
+      data.passwordHash = await hashPassword(input.password);
+    } else if (!existing.passwordHash) {
+      throw new AppError('Укажите пароль для защищенной задачи', 400);
+    }
+  }
+
+  if (input.tagIds !== undefined) {
+    const uniqueTagIds = Array.from(new Set(input.tagIds)).slice(0, 3);
+    if (uniqueTagIds.length > 0) {
+      const count = await prisma.tag.count({
+        where: { id: { in: uniqueTagIds }, teamId: existing.teamId },
+      });
+      if (count !== uniqueTagIds.length) {
+        throw new AppError('Один или несколько тегов не принадлежат этой команде', 400);
+      }
+    }
+    data.tags = {
+      deleteMany: {},
+      create: uniqueTagIds.map((tagId) => ({ tagId })),
+    };
+  }
+
+  const updated = await prisma.task.update({
+    where: { id: taskId },
+    data,
+    include: taskInclude,
+  });
+
+  const serialized = serializeTask(updated, { includeFullDescription: false });
+  emitToTeam(existing.teamId, 'task:updated', serialized);
+  emitToTeam(existing.teamId, 'team:updated', { teamId: existing.teamId });
+
+  return serialized;
+}
+
+export async function deleteTask(taskId: string, user: SessionPayload) {
+  const existing = await prisma.task.findUnique({ where: { id: taskId } });
+  if (!existing) {
+    throw new AppError('Задача не найдена', 404, 'TASK_NOT_FOUND');
+  }
+  if (existing.teamId !== user.teamId) {
+    throw new AppError('Нет доступа к задаче другой команды', 403, 'TEAM_ISOLATION_VIOLATION');
+  }
+
+  await prisma.task.delete({ where: { id: taskId } });
+  emitToTeam(existing.teamId, 'task:deleted', { id: taskId });
+  emitToTeam(existing.teamId, 'team:updated', { teamId: existing.teamId });
+
+  return { success: true };
+}
+
+export async function unlockTask(taskId: string, user: SessionPayload, password: string) {
+  const task = await prisma.task.findUnique({
+    where: { id: taskId },
+    include: taskInclude,
+  });
+
+  if (!task) {
+    throw new AppError('Задача не найдена', 404, 'TASK_NOT_FOUND');
+  }
+  if (task.teamId !== user.teamId) {
+    throw new AppError('Нет доступа к задаче другой команды', 403, 'TEAM_ISOLATION_VIOLATION');
+  }
+
+  if (!task.isPasswordProtected || !task.passwordHash) {
+    return {
+      task: serializeTask(task, { includeFullDescription: true }),
+      unlockToken: signTaskUnlockToken(task.id, task.teamId),
+    };
+  }
+
+  const valid = await verifyPassword(password, task.passwordHash);
+  if (!valid) {
+    throw new AppError('Неверный пароль задачи', 401, 'INVALID_TASK_PASSWORD');
+  }
+
+  const unlockToken = signTaskUnlockToken(task.id, task.teamId);
+
+  return {
+    task: serializeTask(task, { includeFullDescription: true }),
+    unlockToken,
+  };
+}
+
+export async function takeTask(taskId: string, user: SessionPayload) {
+  if (user.role !== 'MEMBER' || !user.memberId) {
+    throw new AppError('Взять задачу в работу может только участник команды', 403, 'FORBIDDEN');
+  }
+
+  const task = await prisma.task.findUnique({ where: { id: taskId } });
+  if (!task) {
+    throw new AppError('Задача не найдена', 404, 'TASK_NOT_FOUND');
+  }
+  if (task.teamId !== user.teamId) {
+    throw new AppError('Нет доступа к задаче другой команды', 403, 'TEAM_ISOLATION_VIOLATION');
+  }
+  if (task.assigneeId !== null) {
+    throw new AppError('Задача уже назначена другому участнику', 409, 'ALREADY_ASSIGNED');
+  }
+  if (task.status === TaskStatus.DONE) {
+    throw new AppError('Нельзя взять уже завершенную задачу', 400);
+  }
+
+  const updated = await prisma.task.update({
+    where: { id: taskId },
+    data: {
+      assigneeId: user.memberId,
+      status: TaskStatus.ASSIGNED,
+    },
+    include: taskInclude,
+  });
+
+  const serialized = serializeTask(updated, { includeFullDescription: false });
+  emitToTeam(task.teamId, 'task:updated', serialized);
+  emitToTeam(task.teamId, 'team:updated', { teamId: task.teamId });
+
+  return serialized;
+}
+
+export async function updateTaskStatus(
+  taskId: string,
+  user: SessionPayload,
+  input: { status: TaskStatus; prUrl?: string }
+) {
+  const task = await prisma.task.findUnique({ where: { id: taskId } });
+  if (!task) {
+    throw new AppError('Задача не найдена', 404, 'TASK_NOT_FOUND');
+  }
+  if (task.teamId !== user.teamId) {
+    throw new AppError('Нет доступа к задаче другой команды', 403, 'TEAM_ISOLATION_VIOLATION');
+  }
+
+  // Members can only change status of their own tasks
+  if (user.role === 'MEMBER') {
+    if (!task.assigneeId || task.assigneeId !== user.memberId) {
+      throw new AppError('Вы можете изменять статус только своих задач', 403, 'FORBIDDEN');
+    }
+  }
+
+  // Returning to common pool
+  if (input.status === TaskStatus.OPEN) {
+    if (task.status === TaskStatus.DONE) {
+      throw new AppError('Завершенную задачу нельзя вернуть в общие', 400, 'CANNOT_RETURN_DONE');
+    }
+
+    const updated = await prisma.task.update({
+      where: { id: taskId },
+      data: {
+        status: TaskStatus.OPEN,
+        assigneeId: null,
+      },
+      include: taskInclude,
+    });
+
+    const serialized = serializeTask(updated, { includeFullDescription: false });
+    emitToTeam(task.teamId, 'task:updated', serialized);
+    emitToTeam(task.teamId, 'team:updated', { teamId: task.teamId });
+    return serialized;
+  }
+
+  // Completing task
+  let finalPrUrl = task.prUrl;
+  if (input.status === TaskStatus.DONE) {
+    if (task.requirePr) {
+      const candidateUrl = input.prUrl?.trim() || task.prUrl?.trim() || '';
+      if (!candidateUrl || !isValidHttpUrl(candidateUrl)) {
+        throw new AppError(
+          'Для завершения этой задачи требуется корректная ссылка на Pull Request (http:// или https://)',
+          400,
+          'PR_REQUIRED'
+        );
+      }
+      finalPrUrl = candidateUrl;
+    } else if (input.prUrl?.trim()) {
+      if (!isValidHttpUrl(input.prUrl.trim())) {
+        throw new AppError('Некорректный формат ссылки на Pull Request', 400, 'INVALID_PR_URL');
+      }
+      finalPrUrl = input.prUrl.trim();
+    }
+  }
+
+  const updated = await prisma.task.update({
+    where: { id: taskId },
+    data: {
+      status: input.status,
+      prUrl: finalPrUrl,
+    },
+    include: taskInclude,
+  });
+
+  const serialized = serializeTask(updated, { includeFullDescription: false });
+  emitToTeam(task.teamId, 'task:updated', serialized);
+  emitToTeam(task.teamId, 'team:updated', { teamId: task.teamId });
+  return serialized;
+}
