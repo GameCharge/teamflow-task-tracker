@@ -1,5 +1,14 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Inbox, CheckCircle2, RefreshCw, ListTodo, Bug } from 'lucide-react';
+import {
+  Inbox,
+  CheckCircle2,
+  RefreshCw,
+  ListTodo,
+  Bug,
+  GitPullRequest,
+  Eye,
+  EyeOff,
+} from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -17,6 +26,7 @@ import { HelpRequestModal } from '../components/workspace/HelpRequestModal';
 import { NotificationPromptModal } from '../components/workspace/NotificationPromptModal';
 import { BugReportsSection } from '../components/workspace/BugReportsSection';
 import { BugReportFormModal } from '../components/workspace/BugReportFormModal';
+import { ReviewSection } from '../components/workspace/ReviewSection';
 import { Button } from '../components/ui/Button';
 
 export function WorkspacePage() {
@@ -24,7 +34,8 @@ export function WorkspacePage() {
   const { showToast } = useToast();
   const { t } = useI18n();
 
-  const [activeTab, setActiveTab] = useState<'tasks' | 'bugs'>('tasks');
+  const [activeTab, setActiveTab] = useState<'tasks' | 'review' | 'bugs'>('tasks');
+  const [hideCompletedTasks, setHideCompletedTasks] = useState(false);
   const [workspace, setWorkspace] = useState<WorkspaceData | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [bugs, setBugs] = useState<BugReport[]>([]);
@@ -215,23 +226,13 @@ export function WorkspacePage() {
         prev.some((n) => n.id === notification.id) ? prev : [notification, ...prev]
       );
 
-      if (notification.type === 'TASK_ASSIGNED') {
-        showToast(notification.message, 'info');
-        sendBrowserNotification(t('notifTaskAssigned'), notification.message);
-      } else if (notification.type === 'HELP_REQUEST') {
-        const summary = `${notification.senderName}: ${notification.message}`;
-        showToast(summary, 'info');
-        sendBrowserNotification(
-          `${notification.senderName} ${t('notifHelpRequest')}`,
-          `${notification.taskTitle ? `${notification.taskTitle} — ` : ''}${notification.message}`
-        );
-      } else if (notification.type === 'BUG_REPORT') {
-        const summary = `${notification.senderName} ${t('notifBugReport')}: ${notification.taskTitle ?? ''}`;
-        showToast(summary, 'info');
-        sendBrowserNotification(summary, notification.message);
-      }
+      showToast(notification.message, 'info');
+      sendBrowserNotification(
+        notification.taskTitle || 'OneWay Tasks',
+        notification.message
+      );
     },
-    [user, showToast, sendBrowserNotification, t]
+    [user, showToast, sendBrowserNotification]
   );
 
   const { connected } = useTeamSocket({
@@ -247,13 +248,20 @@ export function WorkspacePage() {
     onBugDeleted: handleSocketBugDeleted,
   });
 
-  // Partition tasks into two sections
+  // Partition tasks
   const commonTasks = useMemo(
     () => tasks.filter((t) => t.assigneeId === null && t.status !== 'DONE'),
     [tasks]
   );
 
-  const assignedTasks = useMemo(() => {
+  // Tasks awaiting review
+  const reviewTasks = useMemo(() => {
+    const inReview = tasks.filter((t) => t.status === 'IN_REVIEW');
+    if (isLead) return inReview;
+    return inReview.filter((t) => t.reviewerId === user?.memberId);
+  }, [tasks, isLead, user?.memberId]);
+
+  const rawAssignedTasks = useMemo(() => {
     const withAssignee = tasks.filter((t) => t.assigneeId !== null);
     if (isLead) {
       if (selectedMemberId) {
@@ -263,6 +271,24 @@ export function WorkspacePage() {
     }
     return withAssignee.filter((t) => t.assigneeId === user?.memberId);
   }, [tasks, isLead, selectedMemberId, user?.memberId]);
+
+  const completedAssignedCount = useMemo(
+    () => rawAssignedTasks.filter((t) => t.status === 'DONE').length,
+    [rawAssignedTasks]
+  );
+
+  // Always sort DONE tasks at the bottom, and optionally hide them
+  const assignedTasks = useMemo(() => {
+    const filtered = hideCompletedTasks
+      ? rawAssignedTasks.filter((t) => t.status !== 'DONE')
+      : rawAssignedTasks;
+    return [...filtered].sort((a, b) => {
+      const aDone = a.status === 'DONE' ? 1 : 0;
+      const bDone = b.status === 'DONE' ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }, [rawAssignedTasks, hideCompletedTasks]);
 
   const openBugsCount = useMemo(
     () => bugs.filter((b) => b.status !== 'RESOLVED').length,
@@ -307,6 +333,13 @@ export function WorkspacePage() {
       setActiveTab('bugs');
       return;
     }
+    if (notification.type === 'PR_SUBMITTED' || notification.type === 'REVIEW_ASSIGNED') {
+      setActiveTab('review');
+      if (notification.taskId) {
+        await handleOpenTaskById(notification.taskId);
+      }
+      return;
+    }
     if (notification.taskId) {
       setActiveTab('tasks');
       await handleOpenTaskById(notification.taskId);
@@ -342,7 +375,7 @@ export function WorkspacePage() {
   };
 
   const handleCompleteRequest = (task: Task) => {
-    if (task.requirePr && !task.prUrl) {
+    if (task.requirePr) {
       setPrTarget(task);
       return;
     }
@@ -356,11 +389,56 @@ export function WorkspacePage() {
       handleSocketTaskUpdated(updated);
       refreshWorkspaceMeta();
       setPrTarget(null);
-      showToast(t('statusDone'), 'success');
+      if (updated.status === 'IN_REVIEW') {
+        showToast(t('prSentToReviewToast'), 'info');
+      } else {
+        showToast(t('statusDone'), 'success');
+      }
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'Error';
       showToast(msg, 'error');
       throw err;
+    } finally {
+      setBusyTaskId(null);
+    }
+  };
+
+  const handleAssignReviewer = async (taskId: string, reviewerId: string | null) => {
+    setBusyTaskId(taskId);
+    try {
+      const { task: updated } = await api.assignReviewer(taskId, reviewerId);
+      handleSocketTaskUpdated(updated);
+      showToast(t('reviewerAssignedToast'), 'success');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Error', 'error');
+    } finally {
+      setBusyTaskId(null);
+    }
+  };
+
+  const handleApproveReview = async (task: Task) => {
+    setBusyTaskId(task.id);
+    try {
+      const { task: updated } = await api.approveReview(task.id);
+      handleSocketTaskUpdated(updated);
+      refreshWorkspaceMeta();
+      showToast(t('prApprovedToast'), 'success');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Error', 'error');
+    } finally {
+      setBusyTaskId(null);
+    }
+  };
+
+  const handleRequestChanges = async (task: Task, comment: string) => {
+    setBusyTaskId(task.id);
+    try {
+      const { task: updated } = await api.requestReviewChanges(task.id, comment);
+      handleSocketTaskUpdated(updated);
+      refreshWorkspaceMeta();
+      showToast(t('prChangesToast'), 'info');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Error', 'error');
     } finally {
       setBusyTaskId(null);
     }
@@ -434,12 +512,12 @@ export function WorkspacePage() {
       />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-7 space-y-6">
-        {/* Workspace Navigation Tabs: Tasks | Bug Reports */}
-        <div className="flex items-center gap-1.5 border-b border-gray-200">
+        {/* Workspace Navigation Tabs: Tasks | Review | Bug Reports */}
+        <div className="flex items-center gap-1.5 border-b border-gray-200 overflow-x-auto">
           <button
             type="button"
             onClick={() => setActiveTab('tasks')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap ${
               activeTab === 'tasks'
                 ? 'border-[#2563EB] text-[#2563EB]'
                 : 'border-transparent text-gray-500 hover:text-gray-800'
@@ -448,10 +526,29 @@ export function WorkspacePage() {
             <ListTodo className="w-4 h-4" />
             <span>{t('tabTasks')}</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('review')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap ${
+              activeTab === 'review'
+                ? 'border-[#2563EB] text-[#2563EB]'
+                : 'border-transparent text-gray-500 hover:text-gray-800'
+            }`}
+          >
+            <GitPullRequest className="w-4 h-4" />
+            <span>{t('tabReview')}</span>
+            {reviewTasks.length > 0 && (
+              <span className="font-mono text-[11px] px-1.5 py-0.2 rounded-full bg-purple-100 text-purple-700">
+                {reviewTasks.length}
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => setActiveTab('bugs')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap ${
               activeTab === 'bugs'
                 ? 'border-[#2563EB] text-[#2563EB]'
                 : 'border-transparent text-gray-500 hover:text-gray-800'
@@ -487,6 +584,18 @@ export function WorkspacePage() {
               {t('retry')}
             </Button>
           </div>
+        ) : activeTab === 'review' ? (
+          <ReviewSection
+            tasks={reviewTasks}
+            userRole={user.role}
+            currentMemberId={user.memberId}
+            members={workspace?.members ?? []}
+            busyTaskId={busyTaskId}
+            onOpenTask={handleOpenTask}
+            onAssignReviewer={handleAssignReviewer}
+            onApproveReview={handleApproveReview}
+            onRequestChanges={handleRequestChanges}
+          />
         ) : activeTab === 'bugs' ? (
           <BugReportsSection
             bugs={bugs}
@@ -498,6 +607,53 @@ export function WorkspacePage() {
           />
         ) : (
           <div className="space-y-8">
+            {/* Highlighted block for Member: tasks assigned to them for PR review */}
+            {!isLead && reviewTasks.length > 0 && (
+              <section
+                aria-labelledby="member-review-heading"
+                className="p-4 rounded-2xl bg-purple-50/50 border border-purple-200/80 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <GitPullRequest className="w-4 h-4 text-purple-700" />
+                      <h2
+                        id="member-review-heading"
+                        className="text-sm sm:text-base font-semibold text-purple-950"
+                      >
+                        {t('awaitingYourReview')}
+                      </h2>
+                      <span className="font-mono text-xs px-2 py-0.5 rounded-full bg-purple-200/70 text-purple-800">
+                        {reviewTasks.length}
+                      </span>
+                    </div>
+                    <p className="text-xs text-purple-700/80 mt-0.5">
+                      {t('awaitingYourReviewHint')}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {reviewTasks.map((task) => (
+                    <TaskCard
+                      key={task.id}
+                      task={task}
+                      variant="review"
+                      userRole={user.role}
+                      currentMemberId={user.memberId}
+                      busyTaskId={busyTaskId}
+                      onOpen={handleOpenTask}
+                      onTake={handleTakeTask}
+                      onSetInProgress={handleSetInProgress}
+                      onComplete={handleCompleteRequest}
+                      onAskHelp={setHelpTarget}
+                      onApproveReview={handleApproveReview}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+
             {/* Section 1: Shared Tasks */}
             <section aria-labelledby="common-tasks-heading">
               <div className="flex items-center justify-between mb-3.5">
@@ -551,7 +707,7 @@ export function WorkspacePage() {
               aria-labelledby="assigned-tasks-heading"
               className="pt-2 border-t border-gray-200/70"
             >
-              <div className="flex items-center justify-between mb-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
                 <div className="flex items-center gap-2">
                   <h2
                     id="assigned-tasks-heading"
@@ -569,6 +725,24 @@ export function WorkspacePage() {
                     {assignedTasks.length}
                   </span>
                 </div>
+
+                {completedAssignedCount > 0 && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setHideCompletedTasks((v) => !v)}
+                  >
+                    {hideCompletedTasks ? (
+                      <Eye className="w-3.5 h-3.5" />
+                    ) : (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {hideCompletedTasks ? t('showCompleted') : t('hideCompleted')} (
+                      {completedAssignedCount})
+                    </span>
+                  </Button>
+                )}
               </div>
 
               {assignedTasks.length === 0 ? (
@@ -625,6 +799,7 @@ export function WorkspacePage() {
         task={detailTask}
         userRole={user.role}
         currentMemberId={user.memberId}
+        members={workspace?.members ?? []}
         busy={Boolean(detailTask && busyTaskId === detailTask.id)}
         onClose={() => setDetailTask(null)}
         onEdit={(task) => {
@@ -640,6 +815,9 @@ export function WorkspacePage() {
           setDetailTask(null);
           setHelpTarget(task);
         }}
+        onAssignReviewer={handleAssignReviewer}
+        onApproveReview={handleApproveReview}
+        onRequestChanges={handleRequestChanges}
       />
 
       <TaskFormModal

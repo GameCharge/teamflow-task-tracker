@@ -1,5 +1,13 @@
 import { useState, useRef, useEffect } from 'react';
-import { Bell, CheckCheck, MessageSquareWarning, ClipboardList, BellRing, Bug } from 'lucide-react';
+import {
+  Bell,
+  CheckCheck,
+  MessageSquareWarning,
+  ClipboardList,
+  BellRing,
+  Bug,
+  GitPullRequest,
+} from 'lucide-react';
 import type { AppNotification } from '../../types';
 import { formatDateTimeFull } from '../../utils/date';
 import { useI18n } from '../../context/LanguageContext';
@@ -94,11 +102,19 @@ export function NotificationsDropdown({
               </div>
             ) : (
               notifications.map((item) => {
+                const isPrType =
+                  item.type === 'PR_SUBMITTED' ||
+                  item.type === 'REVIEW_ASSIGNED' ||
+                  item.type === 'PR_APPROVED' ||
+                  item.type === 'PR_CHANGES_REQUESTED';
+
                 const iconClass =
                   item.type === 'HELP_REQUEST'
                     ? 'bg-amber-50 text-amber-700 border border-amber-200/70'
                     : item.type === 'BUG_REPORT'
                     ? 'bg-red-50 text-red-700 border border-red-200/70'
+                    : isPrType
+                    ? 'bg-purple-50 text-purple-700 border border-purple-200/70'
                     : 'bg-blue-50 text-[#2563EB] border border-blue-200/70';
 
                 const heading =
@@ -106,6 +122,14 @@ export function NotificationsDropdown({
                     ? `${item.senderName} ${t('notifHelpRequest')}`
                     : item.type === 'BUG_REPORT'
                     ? `${item.senderName} ${t('notifBugReport')}`
+                    : item.type === 'PR_SUBMITTED'
+                    ? `${item.senderName} ${t('notifPrSubmitted')}`
+                    : item.type === 'REVIEW_ASSIGNED'
+                    ? t('notifReviewAssigned')
+                    : item.type === 'PR_APPROVED'
+                    ? t('notifPrApproved')
+                    : item.type === 'PR_CHANGES_REQUESTED'
+                    ? t('notifPrChanges')
                     : t('notifTaskAssigned');
 
                 return (
@@ -127,6 +151,8 @@ export function NotificationsDropdown({
                         <MessageSquareWarning className="w-3.5 h-3.5" />
                       ) : item.type === 'BUG_REPORT' ? (
                         <Bug className="w-3.5 h-3.5" />
+                      ) : isPrType ? (
+                        <GitPullRequest className="w-3.5 h-3.5" />
                       ) : (
                         <ClipboardList className="w-3.5 h-3.5" />
                       )}

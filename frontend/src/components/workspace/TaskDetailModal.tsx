@@ -4,6 +4,7 @@ import {
   Calendar,
   Clock,
   User as UserIcon,
+  UserCheck,
   GitPullRequest,
   ExternalLink,
   Pencil,
@@ -11,19 +12,23 @@ import {
   Lock,
   Play,
   Check,
+  CheckCircle2,
+  RotateCcw,
   Hand,
   MessageSquareWarning,
 } from 'lucide-react';
-import type { Task, UserRole } from '../../types';
+import type { Task, UserRole, WorkspaceMember } from '../../types';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { TagBadge } from '../ui/TagBadge';
 import { formatDateShort, formatDateTimeFull, isOverdue } from '../../utils/date';
+import { useI18n } from '../../context/LanguageContext';
 
 interface TaskDetailModalProps {
   task: Task | null;
   userRole: UserRole;
   currentMemberId: string | null;
+  members: WorkspaceMember[];
   busy: boolean;
   onClose: () => void;
   onEdit: (task: Task) => void;
@@ -32,14 +37,10 @@ interface TaskDetailModalProps {
   onSetInProgress: (task: Task) => void;
   onComplete: (task: Task) => void;
   onAskHelp: (task: Task) => void;
+  onAssignReviewer: (taskId: string, reviewerId: string | null) => void;
+  onApproveReview: (task: Task) => void;
+  onRequestChanges: (task: Task, comment: string) => void;
 }
-
-const statusBadge: Record<Task['status'], { text: string; className: string }> = {
-  OPEN: { text: 'Общая задача', className: 'bg-gray-100 text-gray-700 border-gray-200' },
-  ASSIGNED: { text: 'Назначена', className: 'bg-blue-50 text-blue-700 border-blue-200' },
-  IN_PROGRESS: { text: 'В работе', className: 'bg-amber-50 text-amber-700 border-amber-200' },
-  DONE: { text: 'Выполнено', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-};
 
 function getLinkLabel(href: string): string | null {
   try {
@@ -57,6 +58,7 @@ export function TaskDetailModal({
   task,
   userRole,
   currentMemberId,
+  members,
   busy,
   onClose,
   onEdit,
@@ -65,14 +67,31 @@ export function TaskDetailModal({
   onSetInProgress,
   onComplete,
   onAskHelp,
+  onAssignReviewer,
+  onApproveReview,
+  onRequestChanges,
 }: TaskDetailModalProps) {
+  const { t } = useI18n();
   if (!task) return null;
 
   const isLead = userRole === 'LEAD';
   const isDone = task.status === 'DONE';
+  const isInReview = task.status === 'IN_REVIEW';
   const overdue = isOverdue(task.deadline, isDone);
   const isOwnTask = userRole === 'MEMBER' && task.assigneeId === currentMemberId;
   const canManageStatus = (isLead && task.assigneeId !== null) || isOwnTask;
+  const canApproveReview =
+    isInReview &&
+    (isLead || (userRole === 'MEMBER' && task.reviewerId === currentMemberId && task.assigneeId !== currentMemberId));
+  const eligibleReviewers = members.filter((m) => m.id !== task.assigneeId);
+
+  const statusBadge: Record<Task['status'], { text: string; className: string }> = {
+    OPEN: { text: t('statusCommon'), className: 'bg-gray-100 text-gray-700 border-gray-200' },
+    ASSIGNED: { text: t('statusAssigned'), className: 'bg-blue-50 text-blue-700 border-blue-200' },
+    IN_PROGRESS: { text: t('statusInProgress'), className: 'bg-amber-50 text-amber-700 border-amber-200' },
+    IN_REVIEW: { text: t('statusInReview'), className: 'bg-purple-50 text-purple-700 border-purple-200' },
+    DONE: { text: t('statusDone'), className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  };
 
   return (
     <Modal
@@ -188,6 +207,63 @@ export function TaskDetailModal({
           </div>
         )}
 
+        {/* Review panel when IN_REVIEW */}
+        {isInReview && (
+          <div className="p-3.5 rounded-xl bg-purple-50/70 border border-purple-200 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-medium text-purple-900">
+                <UserCheck className="w-4 h-4 text-purple-700" />
+                <span>
+                  {task.reviewer
+                    ? `${t('reviewerLabel')}: ${task.reviewer.name}`
+                    : t('reviewerNotAssigned')}
+                </span>
+              </div>
+
+              {isLead && (
+                <select
+                  value={task.reviewerId ?? ''}
+                  disabled={busy}
+                  onChange={(e) =>
+                    onAssignReviewer(task.id, e.target.value ? e.target.value : null)
+                  }
+                  className="h-8 px-2.5 rounded-md border border-purple-200 text-xs bg-white focus:border-[#2563EB] focus:outline-none"
+                >
+                  <option value="">{t('assignReviewerPlaceholder')}</option>
+                  {eligibleReviewers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {canApproveReview && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button
+                  variant="success"
+                  size="sm"
+                  loading={busy}
+                  onClick={() => onApproveReview(task)}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {t('approvePrBtn')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={busy}
+                  onClick={() => onRequestChanges(task, '')}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  {t('requestChangesBtn')}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Short description */}
         <div>
           <h3 className="text-xs font-medium text-gray-500 mb-1">Краткое описание</h3>
@@ -244,7 +320,7 @@ export function TaskDetailModal({
               </Button>
             )}
 
-            {canManageStatus && !isDone && (
+            {canManageStatus && !isDone && !isInReview && (
               <>
                 {task.status !== 'IN_PROGRESS' && (
                   <Button
@@ -254,18 +330,27 @@ export function TaskDetailModal({
                     onClick={() => onSetInProgress(task)}
                   >
                     <Play className="w-3.5 h-3.5" />
-                    В работе
+                    {t('inProgressBtn')}
                   </Button>
                 )}
 
                 <Button
-                  variant="success"
+                  variant={task.requirePr ? 'primary' : 'success'}
                   size="md"
                   loading={busy}
                   onClick={() => onComplete(task)}
                 >
-                  <Check className="w-4 h-4" />
-                  Выполнено
+                  {task.requirePr ? (
+                    <>
+                      <GitPullRequest className="w-4 h-4" />
+                      {t('submitForReviewBtn')}
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-4 h-4" />
+                      {t('doneBtn')}
+                    </>
+                  )}
                 </Button>
               </>
             )}

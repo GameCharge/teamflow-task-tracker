@@ -211,7 +211,43 @@ export const api = {
       body: JSON.stringify({ message }),
     }),
 
+  // Review workflow
+  assignReviewer: (taskId: string, reviewerId: string | null) =>
+    request<{ task: Task }>(`/tasks/${taskId}/reviewer`, {
+      method: 'PATCH',
+      body: JSON.stringify({ reviewerId }),
+    }),
+
+  approveReview: (taskId: string) =>
+    request<{ task: Task }>(`/tasks/${taskId}/approve-review`, {
+      method: 'POST',
+    }),
+
+  requestReviewChanges: (taskId: string, comment?: string) =>
+    request<{ task: Task }>(`/tasks/${taskId}/request-changes`, {
+      method: 'POST',
+      body: JSON.stringify({ comment: comment ?? '' }),
+    }),
+
   // Bug Reports
+  uploadBugImages: async (teamId: string, files: File[]): Promise<{ urls: string[] }> => {
+    const token = getAuthToken();
+    const formData = new FormData();
+    files.forEach((file) => formData.append('images', file));
+    const headers: Record<string, string> = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(`${API_BASE}/teams/${teamId}/bugs/upload`, {
+      method: 'POST',
+      headers,
+      body: formData,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new ApiError(data.error || 'Не удалось загрузить изображения', res.status, data.code);
+    }
+    return data as { urls: string[] };
+  },
+
   listBugReports: (teamId: string) =>
     request<{ bugs: BugReport[] }>(`/teams/${teamId}/bugs`),
 
@@ -222,6 +258,7 @@ export const api = {
       description: string;
       stepsToReproduce: string;
       tagId: string | null;
+      attachments?: string[];
     }
   ) =>
     request<{ bug: BugReport }>(`/teams/${teamId}/bugs`, {

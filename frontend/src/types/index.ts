@@ -1,6 +1,6 @@
 export type UserRole = 'LEAD' | 'MEMBER';
 
-export type TaskStatus = 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'DONE';
+export type TaskStatus = 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
 
 export interface MemberSummary {
   id: string;
@@ -36,6 +36,9 @@ export interface Task {
   status: TaskStatus;
   assigneeId: string | null;
   assignee: MemberSummary | null;
+  reviewerId: string | null;
+  reviewer: MemberSummary | null;
+  reviewedAt: string | null;
   deadline: string | null;
   requirePr: boolean;
   prUrl: string | null;
@@ -60,7 +63,14 @@ export interface WorkspaceData {
   tags: Tag[];
 }
 
-export type NotificationType = 'TASK_ASSIGNED' | 'HELP_REQUEST' | 'BUG_REPORT';
+export type NotificationType =
+  | 'TASK_ASSIGNED'
+  | 'HELP_REQUEST'
+  | 'BUG_REPORT'
+  | 'PR_SUBMITTED'
+  | 'REVIEW_ASSIGNED'
+  | 'PR_APPROVED'
+  | 'PR_CHANGES_REQUESTED';
 
 export type BugReportStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
 
@@ -70,6 +80,7 @@ export interface BugReport {
   title: string;
   description: string;
   stepsToReproduce: string;
+  attachments: string[];
   tagId: string | null;
   tag: Tag | null;
   reporterName: string;
