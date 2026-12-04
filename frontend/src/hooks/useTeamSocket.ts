@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import type { Task } from '../types';
+import type { AppNotification, Task } from '../types';
 
 interface UseTeamSocketOptions {
   token: string | null;
@@ -9,6 +9,7 @@ interface UseTeamSocketOptions {
   onTaskUpdated: (task: Task) => void;
   onTaskDeleted: (payload: { id: string }) => void;
   onTeamUpdated: () => void;
+  onNotification: (notification: AppNotification) => void;
 }
 
 export function useTeamSocket({
@@ -18,6 +19,7 @@ export function useTeamSocket({
   onTaskUpdated,
   onTaskDeleted,
   onTeamUpdated,
+  onNotification,
 }: UseTeamSocketOptions) {
   const [connected, setConnected] = useState(false);
 
@@ -35,12 +37,21 @@ export function useTeamSocket({
     socket.on('task:updated', onTaskUpdated);
     socket.on('task:deleted', onTaskDeleted);
     socket.on('team:updated', onTeamUpdated);
+    socket.on('notification:new', onNotification);
 
     return () => {
       socket.disconnect();
       setConnected(false);
     };
-  }, [token, teamId, onTaskCreated, onTaskUpdated, onTaskDeleted, onTeamUpdated]);
+  }, [
+    token,
+    teamId,
+    onTaskCreated,
+    onTaskUpdated,
+    onTaskDeleted,
+    onTeamUpdated,
+    onNotification,
+  ]);
 
   return { connected };
 }

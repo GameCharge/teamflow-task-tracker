@@ -59,3 +59,24 @@ export interface WorkspaceData {
   members: WorkspaceMember[];
   tags: Tag[];
 }
+
+export type NotificationType = 'TASK_ASSIGNED' | 'HELP_REQUEST';
+
+export interface AppNotification {
+  id: string;
+  teamId: string;
+  type: NotificationType;
+  targetRole: UserRole;
+  targetMemberId: string | null;
+  senderName: string;
+  taskId: string | null;
+  taskTitle: string | null;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface StoredSession {
+  token: string;
+  user: AuthUser;
+}

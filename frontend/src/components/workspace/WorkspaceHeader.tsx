@@ -1,45 +1,94 @@
-import { Plus, LogOut, Users, Layers, Shield, User as UserIcon } from 'lucide-react';
-import type { AuthUser, WorkspaceMember } from '../../types';
+import { useState, useRef, useEffect } from 'react';
+import {
+  Plus,
+  LogOut,
+  Users,
+  Shield,
+  User as UserIcon,
+  ChevronDown,
+  Check,
+  ArrowRightLeft,
+} from 'lucide-react';
+import type { AppNotification, AuthUser, StoredSession, WorkspaceMember } from '../../types';
 import { Button } from '../ui/Button';
+import { NotificationsDropdown } from './NotificationsDropdown';
 
 interface WorkspaceHeaderProps {
   teamName: string;
   user: AuthUser;
+  sessions: StoredSession[];
   members: WorkspaceMember[];
   selectedMemberId: string;
+  notifications: AppNotification[];
+  browserPermission: NotificationPermission | 'unsupported';
   onSelectMemberFilter: (memberId: string) => void;
+  onSwitchTeam: (teamId: string) => void;
+  onAddTeam: () => void;
   onCreateTask: () => void;
   onManageMembers: () => void;
   onLogout: () => void;
+  onMarkAllNotificationsRead: () => void;
+  onSelectNotification: (notification: AppNotification) => void;
+  onEnableBrowserNotifications: () => void;
   socketConnected: boolean;
 }
 
 export function WorkspaceHeader({
   teamName,
   user,
+  sessions,
   members,
   selectedMemberId,
+  notifications,
+  browserPermission,
   onSelectMemberFilter,
+  onSwitchTeam,
+  onAddTeam,
   onCreateTask,
   onManageMembers,
   onLogout,
+  onMarkAllNotificationsRead,
+  onSelectNotification,
+  onEnableBrowserNotifications,
   socketConnected,
 }: WorkspaceHeaderProps) {
   const isLead = user.role === 'LEAD';
+  const [teamMenuOpen, setTeamMenuOpen] = useState(false);
+  const teamMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!teamMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (teamMenuRef.current && !teamMenuRef.current.contains(e.target as Node)) {
+        setTeamMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [teamMenuOpen]);
 
   return (
     <header className="bg-white border-b border-gray-200/90 sticky top-0 z-30">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6">
+      <div className="max-w-6xl mx-auto px-3.5 sm:px-6">
         {/* Top bar */}
-        <div className="h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-[#2563EB] flex items-center justify-center text-white shrink-0">
-              <Layers className="w-4 h-4" />
-            </div>
-            <div className="min-w-0 flex items-center gap-2.5">
-              <h1 className="text-sm sm:text-base font-semibold text-gray-900 truncate">
+        <div className="h-14 flex items-center justify-between gap-2">
+          {/* Logo + Team Switcher */}
+          <div ref={teamMenuRef} className="relative flex items-center gap-2.5 min-w-0">
+            <img
+              src="/logo.png"
+              alt="OneWay Tasks"
+              className="w-7 h-7 rounded-lg shadow-xs object-cover shrink-0"
+            />
+
+            <button
+              type="button"
+              onClick={() => setTeamMenuOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 min-w-0 px-2 py-1 -ml-1 rounded-lg hover:bg-gray-100 transition-colors text-left"
+              title="Переключить команду"
+            >
+              <span className="text-sm sm:text-base font-semibold text-gray-900 truncate max-w-[140px] sm:max-w-[240px]">
                 {teamName}
-              </h1>
+              </span>
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
                   socketConnected ? 'bg-emerald-500' : 'bg-gray-300'
@@ -50,11 +99,61 @@ export function WorkspaceHeader({
                     : 'Подключение к серверу...'
                 }
               />
-            </div>
+              <ChevronDown className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+            </button>
+
+            {teamMenuOpen && (
+              <div className="absolute left-0 top-11 w-64 bg-white border border-gray-200 rounded-xl shadow-xl z-50 py-1.5 animate-modal">
+                <div className="px-3 py-1.5 text-[11px] font-medium text-gray-400">
+                  Ваши команды ({sessions.length})
+                </div>
+                <div className="max-h-56 overflow-y-auto">
+                  {sessions.map((s) => {
+                    const isActive = s.user.teamId === user.teamId;
+                    return (
+                      <button
+                        key={s.user.teamId}
+                        type="button"
+                        onClick={() => {
+                          setTeamMenuOpen(false);
+                          if (!isActive) onSwitchTeam(s.user.teamId);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors ${
+                          isActive
+                            ? 'bg-[#EFF6FF] text-[#1D4ED8] font-medium'
+                            : 'text-gray-700 hover:bg-gray-50'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-medium">{s.user.teamName}</p>
+                          <p className="text-[11px] text-gray-500 truncate">
+                            {s.user.role === 'LEAD' ? 'Тимлид' : s.user.memberName}
+                          </p>
+                        </div>
+                        {isActive && <Check className="w-3.5 h-3.5 shrink-0 text-[#2563EB]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mt-1 pt-1 border-t border-gray-100 px-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTeamMenuOpen(false);
+                      onAddTeam();
+                    }}
+                    className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium text-[#2563EB] hover:bg-blue-50 transition-colors"
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5" />
+                    Войти в другую команду
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-gray-100 text-xs font-medium text-gray-700">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-gray-100 text-xs font-medium text-gray-700">
               {isLead ? (
                 <Shield className="w-3.5 h-3.5 text-[#2563EB]" />
               ) : (
@@ -63,15 +162,24 @@ export function WorkspaceHeader({
               <span>{isLead ? 'Тимлид' : user.memberName}</span>
             </div>
 
+            <NotificationsDropdown
+              notifications={notifications}
+              onMarkAllRead={onMarkAllNotificationsRead}
+              onSelectNotification={onSelectNotification}
+              browserPermission={browserPermission}
+              onEnableBrowserNotifications={onEnableBrowserNotifications}
+            />
+
             {isLead && (
               <>
-                <Button variant="secondary" size="sm" onClick={onManageMembers}>
+                <Button variant="secondary" size="sm" onClick={onManageMembers} title="Участники">
                   <Users className="w-3.5 h-3.5" />
                   <span className="hidden md:inline">Участники</span>
                 </Button>
                 <Button variant="primary" size="sm" onClick={onCreateTask}>
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Новая задача</span>
+                  <span className="hidden sm:inline">Новая задача</span>
+                  <span className="sm:hidden">Задача</span>
                 </Button>
               </>
             )}
@@ -80,7 +188,7 @@ export function WorkspaceHeader({
               variant="ghost"
               size="sm"
               onClick={onLogout}
-              title="Выйти и сменить команду"
+              title="Выйти из этой команды"
               aria-label="Выйти"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -90,8 +198,8 @@ export function WorkspaceHeader({
         </div>
 
         {/* Members bar & Lead filter */}
-        <div className="py-2.5 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="py-2.5 border-t border-gray-100 flex items-center justify-between gap-2.5 overflow-x-auto">
+          <div className="flex items-center gap-1.5 flex-nowrap sm:flex-wrap min-w-max sm:min-w-0">
             <span className="text-xs text-gray-500 mr-1">Команда:</span>
             {isLead && (
               <button
@@ -103,7 +211,7 @@ export function WorkspaceHeader({
                     : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
                 }`}
               >
-                Все участники
+                Все
               </button>
             )}
             {members.map((member) => {
@@ -130,9 +238,7 @@ export function WorkspaceHeader({
                   <button
                     key={member.id}
                     type="button"
-                    onClick={() =>
-                      onSelectMemberFilter(isSelected ? '' : member.id)
-                    }
+                    onClick={() => onSelectMemberFilter(isSelected ? '' : member.id)}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors border ${
                       isSelected
                         ? 'bg-[#EFF6FF] text-[#2563EB] border-[#2563EB]/30'
@@ -158,10 +264,6 @@ export function WorkspaceHeader({
                 </span>
               );
             })}
-          </div>
-
-          <div className="sm:hidden text-xs text-gray-500">
-            Вы: <span className="font-medium text-gray-800">{isLead ? 'Тимлид' : user.memberName}</span>
           </div>
         </div>
       </div>

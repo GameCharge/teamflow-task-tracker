@@ -1,4 +1,13 @@
-import type { AuthUser, Tag, Task, TaskStatus, TeamSummary, WorkspaceData, WorkspaceMember } from '../types';
+import type {
+  AppNotification,
+  AuthUser,
+  Tag,
+  Task,
+  TaskStatus,
+  TeamSummary,
+  WorkspaceData,
+  WorkspaceMember,
+} from '../types';
 
 const API_BASE = '/api';
 
@@ -176,5 +185,21 @@ export const api = {
     request<{ task: Task }>(`/tasks/${taskId}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status, prUrl }),
+    }),
+
+  // Notifications & Help requests
+  listNotifications: (teamId: string) =>
+    request<{ notifications: AppNotification[] }>(`/teams/${teamId}/notifications`),
+
+  markNotificationsRead: (teamId: string, notificationId?: string) =>
+    request<{ success: boolean }>(`/teams/${teamId}/notifications/read`, {
+      method: 'PATCH',
+      body: JSON.stringify({ notificationId }),
+    }),
+
+  sendHelpRequest: (taskId: string, message: string) =>
+    request<{ notification: AppNotification }>(`/tasks/${taskId}/help`, {
+      method: 'POST',
+      body: JSON.stringify({ message }),
     }),
 };

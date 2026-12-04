@@ -4,7 +4,7 @@ import { api, ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useTeamSocket } from '../hooks/useTeamSocket';
-import type { Task, WorkspaceData } from '../types';
+import type { AppNotification, Task, WorkspaceData } from '../types';
 import { WorkspaceHeader } from '../components/workspace/WorkspaceHeader';
 import { TaskCard } from '../components/workspace/TaskCard';
 import { TaskDetailModal } from '../components/workspace/TaskDetailModal';
@@ -12,16 +12,21 @@ import { TaskFormModal } from '../components/workspace/TaskFormModal';
 import { UnlockTaskModal } from '../components/workspace/UnlockTaskModal';
 import { PrConfirmModal } from '../components/workspace/PrConfirmModal';
 import { ManageMembersModal } from '../components/workspace/ManageMembersModal';
+import { HelpRequestModal } from '../components/workspace/HelpRequestModal';
 import { Button } from '../components/ui/Button';
 
 export function WorkspacePage() {
-  const { token, user, logout } = useAuth();
+  const { token, user, sessions, switchTeam, startAddTeam, logout } = useAuth();
   const { showToast } = useToast();
 
   const [workspace, setWorkspace] = useState<WorkspaceData | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [browserPermission, setBrowserPermission] = useState<
+    NotificationPermission | 'unsupported'
+  >(() => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission));
 
   // Team Lead filter
   const [selectedMemberId, setSelectedMemberId] = useState('');
@@ -31,6 +36,7 @@ export function WorkspacePage() {
   const [detailTask, setDetailTask] = useState<Task | null>(null);
   const [unlockTarget, setUnlockTarget] = useState<Task | null>(null);
   const [prTarget, setPrTarget] = useState<Task | null>(null);
+  const [helpTarget, setHelpTarget] = useState<Task | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [membersModalOpen, setMembersModalOpen] = useState(false);
@@ -38,20 +44,58 @@ export function WorkspacePage() {
   const teamId = user?.teamId ?? '';
   const isLead = user?.role === 'LEAD';
 
+  const sendBrowserNotification = useCallback((title: string, body: string) => {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    try {
+      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.ready
+          .then((reg) => reg.showNotification(title, { body, icon: '/icons/icon-192.png' }))
+          .catch(() => {
+            new Notification(title, { body, icon: '/icons/icon-192.png' });
+          });
+      } else {
+        new Notification(title, { body, icon: '/icons/icon-192.png' });
+      }
+    } catch {
+      // ignore unsupported notification errors
+    }
+  }, []);
+
+  const handleEnableBrowserNotifications = useCallback(async () => {
+    if (typeof Notification === 'undefined') return;
+    try {
+      const result = await Notification.requestPermission();
+      setBrowserPermission(result);
+      if (result === 'granted') {
+        showToast('Уведомления на устройстве включены', 'success');
+      }
+    } catch {
+      // ignore
+    }
+  }, [showToast]);
+
   const loadWorkspaceData = useCallback(async () => {
     if (!teamId) return;
+    setLoading(true);
+    setSelectedMemberId('');
+    setDetailTask(null);
+    setUnlockTarget(null);
+    setPrTarget(null);
+    setHelpTarget(null);
     try {
-      const [wsRes, tasksRes] = await Promise.all([
+      const [wsRes, tasksRes, notifRes] = await Promise.all([
         api.getWorkspace(teamId),
         api.listTasks(teamId),
+        api.listNotifications(teamId),
       ]);
       setWorkspace(wsRes.workspace);
       setTasks(tasksRes.tasks);
+      setNotifications(notifRes.notifications);
       setError(null);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         showToast('Сессия истекла. Войдите снова.', 'error');
-        logout();
+        logout(teamId);
         return;
       }
       setError(err instanceof ApiError ? err.message : 'Не удалось загрузить рабочее пространство');
@@ -85,7 +129,6 @@ export function WorkspacePage() {
         t.id === updated.id
           ? {
               ...updated,
-              // Preserve locally unlocked fullDescription if already unlocked
               fullDescription: t.fullDescription ?? updated.fullDescription,
               isLocked: t.fullDescription ? false : updated.isLocked,
             }
@@ -108,6 +151,37 @@ export function WorkspacePage() {
     setDetailTask((curr) => (curr && curr.id === id ? null : curr));
   }, []);
 
+  const handleSocketNotification = useCallback(
+    (notification: AppNotification) => {
+      if (!user || notification.teamId !== user.teamId) return;
+
+      const isForMe =
+        (user.role === 'LEAD' && notification.targetRole === 'LEAD') ||
+        (user.role === 'MEMBER' &&
+          notification.targetRole === 'MEMBER' &&
+          notification.targetMemberId === user.memberId);
+
+      if (!isForMe) return;
+
+      setNotifications((prev) =>
+        prev.some((n) => n.id === notification.id) ? prev : [notification, ...prev]
+      );
+
+      if (notification.type === 'TASK_ASSIGNED') {
+        showToast(notification.message, 'info');
+        sendBrowserNotification('Новая задача в OneWay Tasks', notification.message);
+      } else if (notification.type === 'HELP_REQUEST') {
+        const summary = `${notification.senderName}: ${notification.message}`;
+        showToast(summary, 'info');
+        sendBrowserNotification(
+          `Нужна помощь (${notification.senderName})`,
+          `${notification.taskTitle ? `${notification.taskTitle} — ` : ''}${notification.message}`
+        );
+      }
+    },
+    [user, showToast, sendBrowserNotification]
+  );
+
   const { connected } = useTeamSocket({
     token,
     teamId: teamId || null,
@@ -115,6 +189,7 @@ export function WorkspacePage() {
     onTaskUpdated: handleSocketTaskUpdated,
     onTaskDeleted: handleSocketTaskDeleted,
     onTeamUpdated: refreshWorkspaceMeta,
+    onNotification: handleSocketNotification,
   });
 
   // Partition tasks into two sections
@@ -134,10 +209,9 @@ export function WorkspacePage() {
     return withAssignee.filter((t) => t.assigneeId === user?.memberId);
   }, [tasks, isLead, selectedMemberId, user?.memberId]);
 
-  // Open task modal (handles password protection via server check)
-  const handleOpenTask = async (task: Task) => {
+  const handleOpenTaskById = async (taskId: string) => {
     try {
-      const { task: fullTask } = await api.getTask(task.id);
+      const { task: fullTask } = await api.getTask(taskId);
       if (fullTask.isPasswordProtected && fullTask.isLocked) {
         setUnlockTarget(fullTask);
       } else {
@@ -145,6 +219,32 @@ export function WorkspacePage() {
       }
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : 'Не удалось открыть задачу', 'error');
+    }
+  };
+
+  const handleOpenTask = async (task: Task) => {
+    await handleOpenTaskById(task.id);
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    if (!teamId) return;
+    try {
+      await api.markNotificationsRead(teamId);
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSelectNotification = async (notification: AppNotification) => {
+    if (!notification.isRead && teamId) {
+      api.markNotificationsRead(teamId, notification.id).catch(() => {});
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notification.id ? { ...n, isRead: true } : n))
+      );
+    }
+    if (notification.taskId) {
+      await handleOpenTaskById(notification.taskId);
     }
   };
 
@@ -223,19 +323,27 @@ export function WorkspacePage() {
       <WorkspaceHeader
         teamName={workspace?.name ?? user.teamName}
         user={user}
+        sessions={sessions}
         members={workspace?.members ?? []}
         selectedMemberId={selectedMemberId}
+        notifications={notifications}
+        browserPermission={browserPermission}
         onSelectMemberFilter={setSelectedMemberId}
+        onSwitchTeam={switchTeam}
+        onAddTeam={startAddTeam}
         onCreateTask={() => {
           setEditingTask(null);
           setFormOpen(true);
         }}
         onManageMembers={() => setMembersModalOpen(true)}
-        onLogout={logout}
+        onLogout={() => logout(user.teamId)}
+        onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+        onSelectNotification={handleSelectNotification}
+        onEnableBrowserNotifications={handleEnableBrowserNotifications}
         socketConnected={connected}
       />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-8 space-y-8">
         {loading ? (
           <div className="space-y-6">
             <div className="h-6 w-40 bg-gray-200 rounded animate-pulse" />
@@ -298,6 +406,7 @@ export function WorkspacePage() {
                       onTake={handleTakeTask}
                       onSetInProgress={handleSetInProgress}
                       onComplete={handleCompleteRequest}
+                      onAskHelp={setHelpTarget}
                     />
                   ))}
                 </div>
@@ -352,6 +461,7 @@ export function WorkspacePage() {
                       onTake={handleTakeTask}
                       onSetInProgress={handleSetInProgress}
                       onComplete={handleCompleteRequest}
+                      onAskHelp={setHelpTarget}
                     />
                   ))}
                 </div>
@@ -386,6 +496,10 @@ export function WorkspacePage() {
         onTake={handleTakeTask}
         onSetInProgress={handleSetInProgress}
         onComplete={handleCompleteRequest}
+        onAskHelp={(task) => {
+          setDetailTask(null);
+          setHelpTarget(task);
+        }}
       />
 
       <TaskFormModal
@@ -419,6 +533,8 @@ export function WorkspacePage() {
         onClose={() => setPrTarget(null)}
         onConfirm={executeCompleteTask}
       />
+
+      <HelpRequestModal task={helpTarget} onClose={() => setHelpTarget(null)} />
 
       <ManageMembersModal
         open={membersModalOpen}

@@ -4,8 +4,8 @@ import { TeamSelectPage } from './pages/TeamSelectPage';
 import { WorkspacePage } from './pages/WorkspacePage';
 
 function AppRoutes() {
-  const { user, token } = useAuth();
-  if (user && token) {
+  const { user, token, isAddingTeam } = useAuth();
+  if (user && token && !isAddingTeam) {
     return <WorkspacePage />;
   }
   return <TeamSelectPage />;

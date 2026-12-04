@@ -12,6 +12,7 @@ import {
   Play,
   Check,
   Hand,
+  MessageSquareWarning,
 } from 'lucide-react';
 import type { Task, UserRole } from '../../types';
 import { Modal } from '../ui/Modal';
@@ -30,6 +31,7 @@ interface TaskDetailModalProps {
   onTake: (task: Task) => void;
   onSetInProgress: (task: Task) => void;
   onComplete: (task: Task) => void;
+  onAskHelp: (task: Task) => void;
 }
 
 const statusBadge: Record<Task['status'], { text: string; className: string }> = {
@@ -62,6 +64,7 @@ export function TaskDetailModal({
   onTake,
   onSetInProgress,
   onComplete,
+  onAskHelp,
 }: TaskDetailModalProps) {
   if (!task) return null;
 
@@ -265,6 +268,18 @@ export function TaskDetailModal({
                   Выполнено
                 </Button>
               </>
+            )}
+
+            {userRole === 'MEMBER' && !isDone && (
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => onAskHelp(task)}
+                className="text-amber-700 border-amber-200 hover:bg-amber-50 hover:border-amber-300"
+              >
+                <MessageSquareWarning className="w-4 h-4" />
+                Написать тимлиду
+              </Button>
             )}
           </div>
 

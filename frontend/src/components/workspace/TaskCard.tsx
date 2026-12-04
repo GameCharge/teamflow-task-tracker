@@ -7,6 +7,7 @@ import {
   Check,
   Hand,
   ExternalLink,
+  MessageSquareWarning,
 } from 'lucide-react';
 import type { Task, UserRole } from '../../types';
 import { TagBadge } from '../ui/TagBadge';
@@ -23,6 +24,7 @@ interface TaskCardProps {
   onTake: (task: Task) => void;
   onSetInProgress: (task: Task) => void;
   onComplete: (task: Task) => void;
+  onAskHelp: (task: Task) => void;
 }
 
 const statusLabel: Record<Task['status'], { text: string; className: string }> = {
@@ -42,6 +44,7 @@ export function TaskCard({
   onTake,
   onSetInProgress,
   onComplete,
+  onAskHelp,
 }: TaskCardProps) {
   const isBusy = busyTaskId === task.id;
   const isDone = task.status === 'DONE';
@@ -184,6 +187,19 @@ export function TaskCard({
                 >
                   <Check className="w-3.5 h-3.5" />
                   Выполнено
+                </Button>
+              )}
+
+              {!isDone && userRole === 'MEMBER' && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onAskHelp(task)}
+                  title="Написать тимлиду о сложности"
+                  className="text-amber-700 hover:bg-amber-50 hover:text-amber-800"
+                >
+                  <MessageSquareWarning className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Помощь</span>
                 </Button>
               )}
             </>

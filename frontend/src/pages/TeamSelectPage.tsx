@@ -1,13 +1,15 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Plus, RefreshCw } from 'lucide-react';
+import { Plus, RefreshCw, ArrowLeft } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import type { TeamSummary } from '../types';
 import { Button } from '../components/ui/Button';
 import { TeamCard } from '../components/teams/TeamCard';
 import { CreateTeamModal } from '../components/teams/CreateTeamModal';
 import { AuthTeamModal } from '../components/teams/AuthTeamModal';
+import { useAuth } from '../context/AuthContext';
 
 export function TeamSelectPage() {
+  const { user, isAddingTeam, cancelAddTeam } = useAuth();
   const [teams, setTeams] = useState<TeamSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,10 +47,18 @@ export function TeamSelectPage() {
               OneWay Tasks
             </span>
           </div>
-          <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus className="w-3.5 h-3.5" />
-            Создать команду
-          </Button>
+          <div className="flex items-center gap-2">
+            {isAddingTeam && user && (
+              <Button variant="secondary" size="sm" onClick={cancelAddTeam}>
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Назад в «{user.teamName}»</span>
+              </Button>
+            )}
+            <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
+              <Plus className="w-3.5 h-3.5" />
+              <span>Создать команду</span>
+            </Button>
+          </div>
         </div>
       </header>
 
