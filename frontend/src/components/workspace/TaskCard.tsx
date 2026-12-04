@@ -5,7 +5,6 @@ import {
   User as UserIcon,
   Play,
   Check,
-  Undo2,
   Hand,
   ExternalLink,
 } from 'lucide-react';
@@ -24,7 +23,6 @@ interface TaskCardProps {
   onTake: (task: Task) => void;
   onSetInProgress: (task: Task) => void;
   onComplete: (task: Task) => void;
-  onReturnToCommon: (task: Task) => void;
 }
 
 const statusLabel: Record<Task['status'], { text: string; className: string }> = {
@@ -44,7 +42,6 @@ export function TaskCard({
   onTake,
   onSetInProgress,
   onComplete,
-  onReturnToCommon,
 }: TaskCardProps) {
   const isBusy = busyTaskId === task.id;
   const isDone = task.status === 'DONE';
@@ -187,19 +184,6 @@ export function TaskCard({
                 >
                   <Check className="w-3.5 h-3.5" />
                   Выполнено
-                </Button>
-              )}
-
-              {!isDone && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  loading={isBusy}
-                  onClick={() => onReturnToCommon(task)}
-                  title="Вернуть в общие задачи"
-                >
-                  <Undo2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Вернуть в общие</span>
                 </Button>
               )}
             </>

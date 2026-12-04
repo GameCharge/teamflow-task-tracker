@@ -11,7 +11,6 @@ import {
   Lock,
   Play,
   Check,
-  Undo2,
   Hand,
 } from 'lucide-react';
 import type { Task, UserRole } from '../../types';
@@ -31,7 +30,6 @@ interface TaskDetailModalProps {
   onTake: (task: Task) => void;
   onSetInProgress: (task: Task) => void;
   onComplete: (task: Task) => void;
-  onReturnToCommon: (task: Task) => void;
 }
 
 const statusBadge: Record<Task['status'], { text: string; className: string }> = {
@@ -64,7 +62,6 @@ export function TaskDetailModal({
   onTake,
   onSetInProgress,
   onComplete,
-  onReturnToCommon,
 }: TaskDetailModalProps) {
   if (!task) return null;
 
@@ -266,16 +263,6 @@ export function TaskDetailModal({
                 >
                   <Check className="w-4 h-4" />
                   Выполнено
-                </Button>
-
-                <Button
-                  variant="ghost"
-                  size="md"
-                  loading={busy}
-                  onClick={() => onReturnToCommon(task)}
-                >
-                  <Undo2 className="w-4 h-4" />
-                  Вернуть в общие
                 </Button>
               </>
             )}

@@ -209,10 +209,14 @@ export async function updateTask(
 
   if (input.assigneeId !== undefined) {
     if (input.assigneeId === null) {
-      data.assigneeId = null;
-      if (existing.status !== TaskStatus.DONE) {
-        data.status = TaskStatus.OPEN;
+      if (existing.assigneeId !== null) {
+        throw new AppError(
+          'Нельзя вернуть уже назначенную задачу в общие',
+          400,
+          'CANNOT_RETURN_ASSIGNED'
+        );
       }
+      data.assigneeId = null;
     } else {
       const member = await prisma.member.findFirst({
         where: { id: input.assigneeId, teamId: existing.teamId, isActive: true },
@@ -374,25 +378,13 @@ export async function updateTaskStatus(
     }
   }
 
-  // Returning to common pool
+  // Returning assigned/taken tasks to common pool is strictly forbidden
   if (input.status === TaskStatus.OPEN) {
-    if (task.status === TaskStatus.DONE) {
-      throw new AppError('Завершенную задачу нельзя вернуть в общие', 400, 'CANNOT_RETURN_DONE');
-    }
-
-    const updated = await prisma.task.update({
-      where: { id: taskId },
-      data: {
-        status: TaskStatus.OPEN,
-        assigneeId: null,
-      },
-      include: taskInclude,
-    });
-
-    const serialized = serializeTask(updated, { includeFullDescription: false });
-    emitToTeam(task.teamId, 'task:updated', serialized);
-    emitToTeam(task.teamId, 'team:updated', { teamId: task.teamId });
-    return serialized;
+    throw new AppError(
+      'Назначенную или взятую задачу нельзя вернуть в общие',
+      400,
+      'CANNOT_RETURN_ASSIGNED'
+    );
   }
 
   // Completing task

@@ -201,20 +201,6 @@ export function WorkspacePage() {
     }
   };
 
-  const handleReturnToCommon = async (task: Task) => {
-    setBusyTaskId(task.id);
-    try {
-      const { task: updated } = await api.updateTaskStatus(task.id, 'OPEN');
-      handleSocketTaskUpdated(updated);
-      refreshWorkspaceMeta();
-      showToast('Задача возвращена в общие', 'info');
-    } catch (err) {
-      showToast(err instanceof ApiError ? err.message : 'Не удалось вернуть задачу', 'error');
-    } finally {
-      setBusyTaskId(null);
-    }
-  };
-
   const handleDeleteTask = async (task: Task) => {
     if (!window.confirm(`Удалить задачу «${task.title}»?`)) return;
     setBusyTaskId(task.id);
@@ -312,7 +298,6 @@ export function WorkspacePage() {
                       onTake={handleTakeTask}
                       onSetInProgress={handleSetInProgress}
                       onComplete={handleCompleteRequest}
-                      onReturnToCommon={handleReturnToCommon}
                     />
                   ))}
                 </div>
@@ -367,7 +352,6 @@ export function WorkspacePage() {
                       onTake={handleTakeTask}
                       onSetInProgress={handleSetInProgress}
                       onComplete={handleCompleteRequest}
-                      onReturnToCommon={handleReturnToCommon}
                     />
                   ))}
                 </div>
@@ -402,7 +386,6 @@ export function WorkspacePage() {
         onTake={handleTakeTask}
         onSetInProgress={handleSetInProgress}
         onComplete={handleCompleteRequest}
-        onReturnToCommon={handleReturnToCommon}
       />
 
       <TaskFormModal

@@ -358,7 +358,9 @@ export function TaskFormModal({
               onChange={(e) => setAssigneeId(e.target.value)}
               className="w-full h-9 px-3 rounded-lg border border-gray-200 text-sm bg-white focus:border-[#2563EB] focus:outline-none"
             >
-              <option value="">Разместить в общих задачах</option>
+              {!(isEdit && editingTask?.assigneeId) && (
+                <option value="">Разместить в общих задачах</option>
+              )}
               {members.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name} (в работе: {m.inProgressCount})
