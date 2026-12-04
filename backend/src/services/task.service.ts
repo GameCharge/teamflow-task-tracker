@@ -15,6 +15,13 @@ const taskInclude = {
       isActive: true,
     },
   },
+  reviewer: {
+    select: {
+      id: true,
+      name: true,
+      isActive: true,
+    },
+  },
   tags: {
     include: {
       tag: {
@@ -30,6 +37,7 @@ const taskInclude = {
 
 type TaskWithRelations = Awaited<ReturnType<typeof prisma.task.findUnique>> & {
   assignee: { id: string; name: string; isActive: boolean } | null;
+  reviewer: { id: string; name: string; isActive: boolean } | null;
   tags: Array<{ tag: { id: string; name: string; color: string } }>;
 };
 
@@ -49,6 +57,9 @@ function serializeTask(
     status: task.status,
     assigneeId: task.assigneeId,
     assignee: task.assignee ? { id: task.assignee.id, name: task.assignee.name } : null,
+    reviewerId: task.reviewerId,
+    reviewer: task.reviewer ? { id: task.reviewer.id, name: task.reviewer.name } : null,
+    reviewedAt: task.reviewedAt ? task.reviewedAt.toISOString() : null,
     deadline: task.deadline ? task.deadline.toISOString() : null,
     requirePr: task.requirePr,
     prUrl: task.prUrl,
@@ -420,19 +431,23 @@ export async function updateTaskStatus(
     );
   }
 
-  // Completing task
+  // Completing task or submitting PR for review
   let finalPrUrl = task.prUrl;
-  if (input.status === TaskStatus.DONE) {
+  let nextStatus: TaskStatus = input.status;
+
+  if (input.status === TaskStatus.DONE || input.status === TaskStatus.IN_REVIEW) {
     if (task.requirePr) {
       const candidateUrl = input.prUrl?.trim() || task.prUrl?.trim() || '';
       if (!candidateUrl || !isValidHttpUrl(candidateUrl)) {
         throw new AppError(
-          'Для завершения этой задачи требуется корректная ссылка на Pull Request (http:// или https://)',
+          'Для отправки на ревью требуется корректная ссылка на Pull Request (http:// или https://)',
           400,
           'PR_REQUIRED'
         );
       }
       finalPrUrl = candidateUrl;
+      // Tasks with required PR cannot go directly to DONE — they enter IN_REVIEW until approved by another person
+      nextStatus = TaskStatus.IN_REVIEW;
     } else if (input.prUrl?.trim()) {
       if (!isValidHttpUrl(input.prUrl.trim())) {
         throw new AppError('Некорректный формат ссылки на Pull Request', 400, 'INVALID_PR_URL');
@@ -444,7 +459,7 @@ export async function updateTaskStatus(
   const updated = await prisma.task.update({
     where: { id: taskId },
     data: {
-      status: input.status,
+      status: nextStatus,
       prUrl: finalPrUrl,
     },
     include: taskInclude,
@@ -453,5 +468,189 @@ export async function updateTaskStatus(
   const serialized = serializeTask(updated, { includeFullDescription: false });
   emitToTeam(task.teamId, 'task:updated', serialized);
   emitToTeam(task.teamId, 'team:updated', { teamId: task.teamId });
+
+  if (nextStatus === TaskStatus.IN_REVIEW && task.status !== TaskStatus.IN_REVIEW) {
+    const sender = user.role === 'LEAD' ? 'Тимлид' : (user.memberName ?? 'Участник');
+    await createAndEmitNotification({
+      teamId: task.teamId,
+      type: NotificationType.PR_SUBMITTED,
+      targetRole: 'LEAD',
+      senderName: sender,
+      taskId: updated.id,
+      taskTitle: updated.title,
+      message: `${sender} отправил(а) PR на ревью: ${finalPrUrl}`,
+    });
+  }
+
+  return serialized;
+}
+
+export async function assignReviewer(
+  taskId: string,
+  user: SessionPayload,
+  reviewerId: string | null
+) {
+  const task = await prisma.task.findUnique({ where: { id: taskId } });
+  if (!task) {
+    throw new AppError('Задача не найдена', 404, 'TASK_NOT_FOUND');
+  }
+  if (task.teamId !== user.teamId) {
+    throw new AppError('Нет доступа к задаче другой команды', 403, 'TEAM_ISOLATION_VIOLATION');
+  }
+  if (task.status !== TaskStatus.IN_REVIEW) {
+    throw new AppError('Назначить ревьюера можно только для задачи на ревью', 400);
+  }
+
+  let validReviewerId: string | null = null;
+  if (reviewerId) {
+    if (reviewerId === task.assigneeId) {
+      throw new AppError(
+        'Исполнитель не может ревьюить собственный Pull Request — выберите другого участника',
+        400,
+        'SELF_REVIEW_FORBIDDEN'
+      );
+    }
+    const member = await prisma.member.findFirst({
+      where: { id: reviewerId, teamId: task.teamId, isActive: true },
+    });
+    if (!member) {
+      throw new AppError('Указанный ревьюер не найден в этой команде', 400);
+    }
+    validReviewerId = member.id;
+  }
+
+  const updated = await prisma.task.update({
+    where: { id: taskId },
+    data: { reviewerId: validReviewerId },
+    include: taskInclude,
+  });
+
+  const serialized = serializeTask(updated, { includeFullDescription: false });
+  emitToTeam(task.teamId, 'task:updated', serialized);
+
+  if (validReviewerId && validReviewerId !== task.reviewerId) {
+    await createAndEmitNotification({
+      teamId: task.teamId,
+      type: NotificationType.REVIEW_ASSIGNED,
+      targetRole: 'MEMBER',
+      targetMemberId: validReviewerId,
+      senderName: 'Тимлид',
+      taskId: updated.id,
+      taskTitle: updated.title,
+      message: `Вам назначено ревью Pull Request по задаче «${updated.title}»`,
+    });
+  }
+
+  return serialized;
+}
+
+export async function approveReview(taskId: string, user: SessionPayload) {
+  const task = await prisma.task.findUnique({ where: { id: taskId } });
+  if (!task) {
+    throw new AppError('Задача не найдена', 404, 'TASK_NOT_FOUND');
+  }
+  if (task.teamId !== user.teamId) {
+    throw new AppError('Нет доступа к задаче другой команды', 403, 'TEAM_ISOLATION_VIOLATION');
+  }
+  if (task.status !== TaskStatus.IN_REVIEW) {
+    throw new AppError('Задача не находится на ревью', 400);
+  }
+
+  // Author of the task can never self-approve their own PR
+  if (user.role === 'MEMBER') {
+    if (user.memberId === task.assigneeId) {
+      throw new AppError(
+        'Нельзя утвердить собственный Pull Request — требуется проверка другого участника или тимлида',
+        403,
+        'SELF_APPROVE_FORBIDDEN'
+      );
+    }
+    if (task.reviewerId !== user.memberId) {
+      throw new AppError(
+        'Утвердить этот Pull Request может только назначенный ревьюер или тимлид',
+        403,
+        'FORBIDDEN'
+      );
+    }
+  }
+
+  const updated = await prisma.task.update({
+    where: { id: taskId },
+    data: {
+      status: TaskStatus.DONE,
+      reviewedAt: new Date(),
+    },
+    include: taskInclude,
+  });
+
+  const serialized = serializeTask(updated, { includeFullDescription: false });
+  emitToTeam(task.teamId, 'task:updated', serialized);
+  emitToTeam(task.teamId, 'team:updated', { teamId: task.teamId });
+
+  if (task.assigneeId) {
+    const approverName = user.role === 'LEAD' ? 'Тимлид' : (user.memberName ?? 'Ревьюер');
+    await createAndEmitNotification({
+      teamId: task.teamId,
+      type: NotificationType.PR_APPROVED,
+      targetRole: 'MEMBER',
+      targetMemberId: task.assigneeId,
+      senderName: approverName,
+      taskId: updated.id,
+      taskTitle: updated.title,
+      message: `${approverName} утвердил(а) ваш Pull Request — задача выполнена`,
+    });
+  }
+
+  return serialized;
+}
+
+export async function requestReviewChanges(
+  taskId: string,
+  user: SessionPayload,
+  comment: string
+) {
+  const task = await prisma.task.findUnique({ where: { id: taskId } });
+  if (!task) {
+    throw new AppError('Задача не найдена', 404, 'TASK_NOT_FOUND');
+  }
+  if (task.teamId !== user.teamId) {
+    throw new AppError('Нет доступа к задаче другой команды', 403, 'TEAM_ISOLATION_VIOLATION');
+  }
+  if (task.status !== TaskStatus.IN_REVIEW) {
+    throw new AppError('Задача не находится на ревью', 400);
+  }
+
+  if (user.role === 'MEMBER' && task.reviewerId !== user.memberId) {
+    throw new AppError('Вернуть PR на доработку может только назначенный ревьюер или тимлид', 403);
+  }
+
+  const updated = await prisma.task.update({
+    where: { id: taskId },
+    data: {
+      status: TaskStatus.IN_PROGRESS,
+    },
+    include: taskInclude,
+  });
+
+  const serialized = serializeTask(updated, { includeFullDescription: false });
+  emitToTeam(task.teamId, 'task:updated', serialized);
+  emitToTeam(task.teamId, 'team:updated', { teamId: task.teamId });
+
+  if (task.assigneeId) {
+    const reviewerName = user.role === 'LEAD' ? 'Тимлид' : (user.memberName ?? 'Ревьюер');
+    await createAndEmitNotification({
+      teamId: task.teamId,
+      type: NotificationType.PR_CHANGES_REQUESTED,
+      targetRole: 'MEMBER',
+      targetMemberId: task.assigneeId,
+      senderName: reviewerName,
+      taskId: updated.id,
+      taskTitle: updated.title,
+      message: comment
+        ? `${reviewerName} вернул(а) PR на доработку: ${comment}`
+        : `${reviewerName} вернул(а) PR на доработку`,
+    });
+  }
+
   return serialized;
 }

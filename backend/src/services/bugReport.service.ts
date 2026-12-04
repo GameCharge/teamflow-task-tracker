@@ -21,6 +21,7 @@ function serializeBug(bug: {
   title: string;
   description: string;
   stepsToReproduce: string;
+  attachments: string[];
   tagId: string | null;
   tag: { id: string; name: string; color: string } | null;
   reporterName: string;
@@ -53,6 +54,7 @@ export async function createBugReport(
     description: string;
     stepsToReproduce: string;
     tagId?: string | null;
+    attachments?: string[];
   }
 ) {
   let validTagId: string | null = null;
@@ -74,6 +76,7 @@ export async function createBugReport(
       title: input.title.trim(),
       description: input.description.trim(),
       stepsToReproduce: input.stepsToReproduce.trim(),
+      attachments: (input.attachments ?? []).slice(0, 5),
       tagId: validTagId,
       reporterName,
       reporterMemberId: user.memberId ?? null,

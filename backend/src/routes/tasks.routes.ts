@@ -6,8 +6,10 @@ import {
   type AuthenticatedRequest,
 } from '../middleware/auth';
 import {
+  assignReviewerSchema,
   createTaskSchema,
   helpRequestSchema,
+  requestChangesSchema,
   unlockTaskSchema,
   updateTaskSchema,
   updateTaskStatusSchema,
@@ -161,6 +163,59 @@ router.post(
         data.message
       );
       res.status(201).json({ notification });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// PATCH /api/tasks/:taskId/reviewer - Team Lead assigns a reviewer for a PR in IN_REVIEW
+router.patch(
+  '/tasks/:taskId/reviewer',
+  authenticate,
+  requireTeamLead,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const data = assignReviewerSchema.parse(req.body);
+      const task = await taskService.assignReviewer(
+        param(req.params.taskId),
+        req.user!,
+        data.reviewerId
+      );
+      res.json({ task });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// POST /api/tasks/:taskId/approve-review - Reviewer or Team Lead approves PR -> status DONE
+router.post(
+  '/tasks/:taskId/approve-review',
+  authenticate,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const task = await taskService.approveReview(param(req.params.taskId), req.user!);
+      res.json({ task });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// POST /api/tasks/:taskId/request-changes - Reviewer or Team Lead returns PR to IN_PROGRESS
+router.post(
+  '/tasks/:taskId/request-changes',
+  authenticate,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const data = requestChangesSchema.parse(req.body ?? {});
+      const task = await taskService.requestReviewChanges(
+        param(req.params.taskId),
+        req.user!,
+        data.comment
+      );
+      res.json({ task });
     } catch (err) {
       next(err);
     }

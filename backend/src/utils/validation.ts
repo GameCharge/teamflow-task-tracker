@@ -94,10 +94,23 @@ export const createBugReportSchema = z.object({
     .max(10000, 'Описание слишком длинное'),
   stepsToReproduce: z.string().trim().max(10000).optional().default(''),
   tagId: z.string().nullable().optional(),
+  attachments: z
+    .array(z.string().regex(/^\/uploads\/bugs\/[a-zA-Z0-9._-]+$/, 'Некорректный путь вложения'))
+    .max(5, 'Можно прикрепить не более 5 изображений')
+    .optional()
+    .default([]),
 });
 
 export const updateBugReportStatusSchema = z.object({
   status: z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED']),
+});
+
+export const assignReviewerSchema = z.object({
+  reviewerId: z.string().nullable(),
+});
+
+export const requestChangesSchema = z.object({
+  comment: z.string().trim().max(1000).optional().default(''),
 });
 
 export const createTagSchema = z.object({
@@ -158,7 +171,7 @@ export const unlockTaskSchema = z.object({
 });
 
 export const updateTaskStatusSchema = z.object({
-  status: z.enum(['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'DONE']),
+  status: z.enum(['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'IN_REVIEW', 'DONE']),
   prUrl: z.string().trim().optional(),
 });
 

@@ -11,6 +11,7 @@ enum TaskStatus {
   OPEN
   ASSIGNED
   IN_PROGRESS
+  IN_REVIEW
   DONE
 }
 
@@ -18,6 +19,10 @@ enum NotificationType {
   TASK_ASSIGNED
   HELP_REQUEST
   BUG_REPORT
+  PR_SUBMITTED
+  REVIEW_ASSIGNED
+  PR_APPROVED
+  PR_CHANGES_REQUESTED
 }
 
 enum BugReportStatus {
@@ -49,8 +54,9 @@ model Member {
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
 
-  team  Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  tasks Task[]
+  team          Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  tasks         Task[] @relation("TaskAssignee")
+  reviewedTasks Task[] @relation("TaskReviewer")
 
   @@unique([teamId, name])
   @@index([teamId])
@@ -80,6 +86,8 @@ model Task {
   fullDescription     String     @default("")
   status              TaskStatus @default(OPEN)
   assigneeId          String?
+  reviewerId          String?
+  reviewedAt          DateTime?
   deadline            DateTime?
   requirePr           Boolean    @default(false)
   prUrl               String?
@@ -89,11 +97,13 @@ model Task {
   updatedAt           DateTime   @updatedAt
 
   team     Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  assignee Member?   @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  assignee Member?   @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  reviewer Member?   @relation("TaskReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
   tags     TaskTag[]
 
   @@index([teamId])
   @@index([assigneeId])
+  @@index([reviewerId])
 }
 
 model TaskTag {
@@ -131,6 +141,7 @@ model BugReport {
   title            String
   description      String
   stepsToReproduce String          @default("")
+  attachments      String[]        @default([])
   tagId            String?
   reporterName     String
   reporterMemberId String?
