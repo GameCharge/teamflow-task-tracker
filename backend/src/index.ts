@@ -1,4 +1,5 @@
 import http from 'http';
+import fs from 'fs';
 import path from 'path';
 import express from 'express';
 import cors from 'cors';
@@ -15,11 +16,12 @@ const app = express();
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
+    contentSecurityPolicy: false,
   })
 );
 app.use(
   cors({
-    origin: env.corsOrigin.split(',').map((o) => o.trim()),
+    origin: env.corsOrigin === '*' ? true : env.corsOrigin.split(',').map((o) => o.trim()),
     credentials: true,
   })
 );
@@ -34,11 +36,23 @@ app.use('/api/teams', teamsRoutes);
 app.use('/api', tasksRoutes);
 app.use('/api', bugsRoutes);
 
+// Serve built frontend in production when present
+const frontendDist = path.resolve(process.cwd(), '../frontend/dist');
+if (fs.existsSync(frontendDist)) {
+  app.use(express.static(frontendDist));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/socket.io')) {
+      return next();
+    }
+    res.sendFile(path.join(frontendDist, 'index.html'));
+  });
+}
+
 app.use(errorHandler);
 
 const server = http.createServer(app);
 initSocket(server);
 
-server.listen(env.port, () => {
-  console.log(`OneWayTasks API running on http://localhost:${env.port}`);
+server.listen(env.port, '0.0.0.0', () => {
+  console.log(`OneWayTasks running on http://0.0.0.0:${env.port}`);
 });

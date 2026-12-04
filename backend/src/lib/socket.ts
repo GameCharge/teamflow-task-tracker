@@ -8,7 +8,7 @@ let ioInstance: SocketIOServer | null = null;
 export function initSocket(server: HttpServer): SocketIOServer {
   ioInstance = new SocketIOServer(server, {
     cors: {
-      origin: env.corsOrigin.split(',').map((o) => o.trim()),
+      origin: env.corsOrigin === '*' ? true : env.corsOrigin.split(',').map((o) => o.trim()),
       credentials: true,
     },
   });
