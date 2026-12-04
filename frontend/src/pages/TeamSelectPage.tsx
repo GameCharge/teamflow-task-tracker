@@ -3,13 +3,16 @@ import { Plus, RefreshCw, ArrowLeft } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import type { TeamSummary } from '../types';
 import { Button } from '../components/ui/Button';
+import { LanguageSwitcher } from '../components/ui/LanguageSwitcher';
 import { TeamCard } from '../components/teams/TeamCard';
 import { CreateTeamModal } from '../components/teams/CreateTeamModal';
 import { AuthTeamModal } from '../components/teams/AuthTeamModal';
 import { useAuth } from '../context/AuthContext';
+import { useI18n } from '../context/LanguageContext';
 
 export function TeamSelectPage() {
   const { user, isAddingTeam, cancelAddTeam } = useAuth();
+  const { t } = useI18n();
   const [teams, setTeams] = useState<TeamSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -23,7 +26,7 @@ export function TeamSelectPage() {
       const { teams: list } = await api.listTeams();
       setTeams(list);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не удалось загрузить список команд');
+      setError(err instanceof ApiError ? err.message : 'Failed to load teams');
     } finally {
       setLoading(false);
     }
@@ -36,7 +39,7 @@ export function TeamSelectPage() {
   return (
     <div className="min-h-screen bg-[#F8F9FA] flex flex-col">
       <header className="border-b border-gray-200/80 bg-white">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <img
               src="/logo.png"
@@ -48,15 +51,19 @@ export function TeamSelectPage() {
             </span>
           </div>
           <div className="flex items-center gap-2">
+            <LanguageSwitcher />
             {isAddingTeam && user && (
               <Button variant="secondary" size="sm" onClick={cancelAddTeam}>
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Назад в «{user.teamName}»</span>
+                <span className="hidden sm:inline">
+                  {t('backToTeam')} «{user.teamName}»
+                </span>
               </Button>
             )}
             <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
               <Plus className="w-3.5 h-3.5" />
-              <span>Создать команду</span>
+              <span className="hidden sm:inline">{t('createTeam')}</span>
+              <span className="sm:hidden">{t('add')}</span>
             </Button>
           </div>
         </div>
@@ -65,11 +72,9 @@ export function TeamSelectPage() {
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14">
         <div className="mb-7">
           <h1 className="text-xl sm:text-2xl font-semibold text-gray-900 tracking-tight">
-            Выберите команду
+            {t('selectTeamTitle')}
           </h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Быстрый вход по паролю команды без регистрации.
-          </p>
+          <p className="text-sm text-gray-500 mt-1">{t('selectTeamSubtitle')}</p>
         </div>
 
         {loading ? (
@@ -86,18 +91,16 @@ export function TeamSelectPage() {
             <p className="text-sm text-red-700 mb-3">{error}</p>
             <Button variant="secondary" size="sm" onClick={fetchTeams}>
               <RefreshCw className="w-3.5 h-3.5" />
-              Повторить
+              {t('retry')}
             </Button>
           </div>
         ) : teams.length === 0 ? (
           <div className="bg-white border border-gray-200 border-dashed rounded-xl p-10 text-center">
-            <p className="text-sm font-medium text-gray-900">Команд пока нет</p>
-            <p className="text-xs text-gray-500 mt-1 mb-4">
-              Создайте первую команду с помощью мастер-пароля, чтобы начать работу с задачами.
-            </p>
+            <p className="text-sm font-medium text-gray-900">{t('noTeamsYet')}</p>
+            <p className="text-xs text-gray-500 mt-1 mb-4">{t('noTeamsDesc')}</p>
             <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
               <Plus className="w-3.5 h-3.5" />
-              Создать команду
+              {t('createTeam')}
             </Button>
           </div>
         ) : (

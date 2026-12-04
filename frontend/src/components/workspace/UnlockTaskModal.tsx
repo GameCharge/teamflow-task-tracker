@@ -4,6 +4,7 @@ import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { api, ApiError, setTaskUnlockToken } from '../../api/client';
 import type { Task } from '../../types';
+import { useI18n } from '../../context/LanguageContext';
 
 interface UnlockTaskModalProps {
   task: Task | null;
@@ -12,6 +13,7 @@ interface UnlockTaskModalProps {
 }
 
 export function UnlockTaskModal({ task, onClose, onUnlocked }: UnlockTaskModalProps) {
+  const { t } = useI18n();
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,16 +45,14 @@ export function UnlockTaskModal({ task, onClose, onUnlocked }: UnlockTaskModalPr
     <Modal
       open={Boolean(task)}
       onClose={onClose}
-      title="Задача защищена паролем"
+      title={t('unlockTitle')}
       subtitle={task?.title}
       size="sm"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="flex items-start gap-2.5 p-3 rounded-lg bg-amber-50/80 border border-amber-200/80 text-xs text-amber-900">
           <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-          <span>
-            Полное техническое задание скрыто. Введите пароль задачи для просмотра содержимого.
-          </span>
+          <span>{t('unlockNotice')}</span>
         </div>
 
         {error && (
@@ -64,7 +64,7 @@ export function UnlockTaskModal({ task, onClose, onUnlocked }: UnlockTaskModalPr
 
         <div>
           <label className="block text-xs font-medium text-gray-700 mb-1">
-            Пароль задачи
+            {t('unlockLabel')}
           </label>
           <input
             type="password"
@@ -72,17 +72,17 @@ export function UnlockTaskModal({ task, onClose, onUnlocked }: UnlockTaskModalPr
             autoFocus
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Введите пароль"
+            placeholder={t('enterPasswordPlaceholder')}
             className="w-full h-9 px-3 rounded-lg border border-gray-200 text-sm bg-white focus:border-[#2563EB] focus:outline-none"
           />
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
           <Button variant="secondary" onClick={onClose} disabled={loading}>
-            Отмена
+            {t('cancel')}
           </Button>
           <Button type="submit" variant="primary" loading={loading}>
-            Открыть задачу
+            {t('unlockBtn')}
           </Button>
         </div>
       </form>

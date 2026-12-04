@@ -5,6 +5,7 @@ import { Button } from '../ui/Button';
 import { api, ApiError } from '../../api/client';
 import type { Task } from '../../types';
 import { useToast } from '../../context/ToastContext';
+import { useI18n } from '../../context/LanguageContext';
 
 interface HelpRequestModalProps {
   task: Task | null;
@@ -13,6 +14,7 @@ interface HelpRequestModalProps {
 
 export function HelpRequestModal({ task, onClose }: HelpRequestModalProps) {
   const { showToast } = useToast();
+  const { t } = useI18n();
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,10 +40,10 @@ export function HelpRequestModal({ task, onClose }: HelpRequestModalProps) {
     setLoading(true);
     try {
       await api.sendHelpRequest(task.id, trimmed);
-      showToast('Сообщение отправлено тимлиду', 'success');
+      showToast(t('helpSentToast'), 'success');
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Не удалось отправить сообщение');
+      setError(err instanceof ApiError ? err.message : 'Error');
     } finally {
       setLoading(false);
     }
@@ -51,16 +53,14 @@ export function HelpRequestModal({ task, onClose }: HelpRequestModalProps) {
     <Modal
       open={Boolean(task)}
       onClose={onClose}
-      title="Написать тимлиду"
-      subtitle={task ? `По задаче: ${task.title}` : undefined}
+      title={t('helpModalTitle')}
+      subtitle={task ? `${t('helpModalSubtitle')}: ${task.title}` : undefined}
       size="sm"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="flex items-start gap-2.5 p-3 rounded-lg bg-amber-50/80 border border-amber-200/80 text-xs text-amber-900">
           <MessageSquareWarning className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-          <span>
-            Тимлид получит мгновенное уведомление с вашим текстом и ссылкой на эту задачу.
-          </span>
+          <span>{t('helpModalNotice')}</span>
         </div>
 
         {error && (
@@ -72,7 +72,7 @@ export function HelpRequestModal({ task, onClose }: HelpRequestModalProps) {
 
         <div>
           <label className="block text-xs font-medium text-gray-700 mb-1">
-            В чём возникла сложность?
+            {t('helpModalLabel')}
           </label>
           <textarea
             required
@@ -81,17 +81,17 @@ export function HelpRequestModal({ task, onClose }: HelpRequestModalProps) {
             maxLength={1000}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="Например: не хватает доступа к staging API или нужно уточнить контракт ответа..."
+            placeholder={t('helpModalPlaceholder')}
             className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm bg-white focus:border-[#2563EB] focus:outline-none resize-none"
           />
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
           <Button variant="secondary" onClick={onClose} disabled={loading}>
-            Отмена
+            {t('cancel')}
           </Button>
           <Button type="submit" variant="primary" loading={loading}>
-            Отправить тимлиду
+            {t('helpModalSend')}
           </Button>
         </div>
       </form>

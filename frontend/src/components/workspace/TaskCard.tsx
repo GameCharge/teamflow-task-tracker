@@ -13,6 +13,7 @@ import type { Task, UserRole } from '../../types';
 import { TagBadge } from '../ui/TagBadge';
 import { Button } from '../ui/Button';
 import { formatDateShort, isOverdue } from '../../utils/date';
+import { useI18n } from '../../context/LanguageContext';
 
 interface TaskCardProps {
   task: Task;
@@ -27,13 +28,6 @@ interface TaskCardProps {
   onAskHelp: (task: Task) => void;
 }
 
-const statusLabel: Record<Task['status'], { text: string; className: string }> = {
-  OPEN: { text: 'Открыта', className: 'bg-gray-100 text-gray-600' },
-  ASSIGNED: { text: 'Назначена', className: 'bg-blue-50 text-blue-700' },
-  IN_PROGRESS: { text: 'В работе', className: 'bg-amber-50 text-amber-700' },
-  DONE: { text: 'Выполнено', className: 'bg-emerald-50 text-emerald-700' },
-};
-
 export function TaskCard({
   task,
   variant,
@@ -46,11 +40,19 @@ export function TaskCard({
   onComplete,
   onAskHelp,
 }: TaskCardProps) {
+  const { t } = useI18n();
   const isBusy = busyTaskId === task.id;
   const isDone = task.status === 'DONE';
   const overdue = isOverdue(task.deadline, isDone);
   const canManageStatus =
     userRole === 'LEAD' || (userRole === 'MEMBER' && task.assigneeId === currentMemberId);
+
+  const statusLabel: Record<Task['status'], { text: string; className: string }> = {
+    OPEN: { text: t('statusOpen'), className: 'bg-gray-100 text-gray-600' },
+    ASSIGNED: { text: t('statusAssigned'), className: 'bg-blue-50 text-blue-700' },
+    IN_PROGRESS: { text: t('statusInProgress'), className: 'bg-amber-50 text-amber-700' },
+    DONE: { text: t('statusDone'), className: 'bg-emerald-50 text-emerald-700' },
+  };
 
   return (
     <article
@@ -60,7 +62,6 @@ export function TaskCard({
       }`}
     >
       <div className="space-y-2.5">
-        {/* Top row: tags + indicators */}
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {task.tags.slice(0, 3).map((tag) => (
@@ -79,7 +80,7 @@ export function TaskCard({
             {task.isPasswordProtected && (
               <span
                 className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-amber-50 text-amber-700 border border-amber-200/70"
-                title="Задача защищена паролем"
+                title={t('protectedHint')}
               >
                 <Lock className="w-3.5 h-3.5" />
               </span>
@@ -87,7 +88,7 @@ export function TaskCard({
             {task.requirePr && !task.prUrl && (
               <span
                 className="inline-flex items-center gap-1 px-1.5 h-6 rounded-md bg-gray-100 text-gray-600 border border-gray-200/80 text-[11px] font-medium"
-                title="Для завершения требуется ссылка на Pull Request"
+                title={t('prRequiredHint')}
               >
                 <GitPullRequest className="w-3 h-3" />
                 PR
@@ -96,7 +97,6 @@ export function TaskCard({
           </div>
         </div>
 
-        {/* Title & short description */}
         <div>
           <h3
             className={`text-[15px] font-semibold leading-snug group-hover:text-[#2563EB] transition-colors ${
@@ -110,7 +110,6 @@ export function TaskCard({
           </p>
         </div>
 
-        {/* PR Link badge if added */}
         {task.prUrl && (
           <div>
             <a
@@ -128,7 +127,6 @@ export function TaskCard({
         )}
       </div>
 
-      {/* Footer: meta + action buttons */}
       <div className="pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
           <span
@@ -137,7 +135,7 @@ export function TaskCard({
             }`}
           >
             <Calendar className="w-3.5 h-3.5" />
-            {formatDateShort(task.deadline)}
+            {task.deadline ? formatDateShort(task.deadline) : t('noDeadline')}
           </span>
 
           {variant === 'assigned' && task.assignee && (
@@ -160,7 +158,7 @@ export function TaskCard({
               onClick={() => onTake(task)}
             >
               <Hand className="w-3.5 h-3.5" />
-              Взять
+              {t('takeTask')}
             </Button>
           )}
 
@@ -174,7 +172,7 @@ export function TaskCard({
                   onClick={() => onSetInProgress(task)}
                 >
                   <Play className="w-3 h-3" />
-                  В работе
+                  {t('inProgressBtn')}
                 </Button>
               )}
 
@@ -186,7 +184,7 @@ export function TaskCard({
                   onClick={() => onComplete(task)}
                 >
                   <Check className="w-3.5 h-3.5" />
-                  Выполнено
+                  {t('doneBtn')}
                 </Button>
               )}
 
@@ -195,11 +193,11 @@ export function TaskCard({
                   variant="ghost"
                   size="sm"
                   onClick={() => onAskHelp(task)}
-                  title="Написать тимлиду о сложности"
+                  title={t('askLeadBtn')}
                   className="text-amber-700 hover:bg-amber-50 hover:text-amber-800"
                 >
                   <MessageSquareWarning className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Помощь</span>
+                  <span className="hidden sm:inline">{t('helpBtn')}</span>
                 </Button>
               )}
             </>

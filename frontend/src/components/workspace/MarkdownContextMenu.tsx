@@ -13,6 +13,8 @@ import {
   Check,
 } from 'lucide-react';
 import type { Tag } from '../../types';
+import { useI18n } from '../../context/LanguageContext';
+import type { TranslationKey } from '../../i18n/translations';
 
 export type MarkdownAction =
   | 'bold'
@@ -36,19 +38,19 @@ interface MarkdownContextMenuProps {
 
 const formatItems: Array<{
   action: MarkdownAction;
-  label: string;
+  labelKey: TranslationKey;
   hint: string;
   icon: typeof Bold;
 }> = [
-  { action: 'bold', label: 'Жирный текст', hint: '**текст**', icon: Bold },
-  { action: 'italic', label: 'Курсив', hint: '*текст*', icon: Italic },
-  { action: 'heading', label: 'Заголовок', hint: '## ', icon: Heading2 },
-  { action: 'checklist', label: 'Чек-лист', hint: '- [ ] ', icon: ListChecks },
-  { action: 'bulletList', label: 'Список', hint: '- ', icon: List },
-  { action: 'inlineCode', label: 'Код в строке', hint: '`код`', icon: Code },
-  { action: 'codeBlock', label: 'Блок кода', hint: '```', icon: FileCode2 },
-  { action: 'quote', label: 'Цитата', hint: '> ', icon: Quote },
-  { action: 'link', label: 'Ссылка', hint: '[](url)', icon: Link2 },
+  { action: 'bold', labelKey: 'ctxBold', hint: '**text**', icon: Bold },
+  { action: 'italic', labelKey: 'ctxItalic', hint: '*text*', icon: Italic },
+  { action: 'heading', labelKey: 'ctxHeading', hint: '## ', icon: Heading2 },
+  { action: 'checklist', labelKey: 'ctxChecklist', hint: '- [ ] ', icon: ListChecks },
+  { action: 'bulletList', labelKey: 'ctxBulletList', hint: '- ', icon: List },
+  { action: 'inlineCode', labelKey: 'ctxInlineCode', hint: '`code`', icon: Code },
+  { action: 'codeBlock', labelKey: 'ctxCodeBlock', hint: '```', icon: FileCode2 },
+  { action: 'quote', labelKey: 'ctxQuote', hint: '> ', icon: Quote },
+  { action: 'link', labelKey: 'ctxLink', hint: '[](url)', icon: Link2 },
 ];
 
 export function MarkdownContextMenu({
@@ -59,6 +61,7 @@ export function MarkdownContextMenu({
   onToggleTag,
   onClose,
 }: MarkdownContextMenuProps) {
+  const { t } = useI18n();
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -95,10 +98,10 @@ export function MarkdownContextMenu({
       role="menu"
     >
       <div className="px-3 py-1 text-[10px] font-medium text-gray-400">
-        Форматирование ТЗ
+        {t('ctxFormatting')}
       </div>
       <div className="px-1">
-        {formatItems.map(({ action, label, hint, icon: Icon }) => (
+        {formatItems.map(({ action, labelKey, hint, icon: Icon }) => (
           <button
             key={action}
             type="button"
@@ -111,7 +114,7 @@ export function MarkdownContextMenu({
           >
             <span className="inline-flex items-center gap-2">
               <Icon className="w-3.5 h-3.5 text-gray-500" />
-              <span>{label}</span>
+              <span>{t(labelKey)}</span>
             </span>
             <span className="font-mono text-[10px] text-gray-400">{hint}</span>
           </button>
@@ -123,7 +126,9 @@ export function MarkdownContextMenu({
           <div className="my-1.5 border-t border-gray-100" />
           <div className="px-3 py-1 flex items-center gap-1.5 text-[10px] font-medium text-gray-400">
             <TagIcon className="w-3 h-3" />
-            <span>Теги задачи ({selectedTagIds.length}/3)</span>
+            <span>
+              {t('ctxTaskTags')} ({selectedTagIds.length}/3)
+            </span>
           </div>
           <div className="px-2.5 pb-1.5 flex flex-wrap gap-1">
             {tags.map((tag) => {

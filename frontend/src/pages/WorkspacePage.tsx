@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Inbox, CheckCircle2, RefreshCw } from 'lucide-react';
+import { Inbox, CheckCircle2, RefreshCw, ListTodo, Bug } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useI18n } from '../context/LanguageContext';
 import { useTeamSocket } from '../hooks/useTeamSocket';
-import type { AppNotification, Task, WorkspaceData } from '../types';
+import type { AppNotification, BugReport, BugReportStatus, Task, WorkspaceData } from '../types';
 import { WorkspaceHeader } from '../components/workspace/WorkspaceHeader';
 import { TaskCard } from '../components/workspace/TaskCard';
 import { TaskDetailModal } from '../components/workspace/TaskDetailModal';
@@ -13,36 +14,58 @@ import { UnlockTaskModal } from '../components/workspace/UnlockTaskModal';
 import { PrConfirmModal } from '../components/workspace/PrConfirmModal';
 import { ManageMembersModal } from '../components/workspace/ManageMembersModal';
 import { HelpRequestModal } from '../components/workspace/HelpRequestModal';
+import { NotificationPromptModal } from '../components/workspace/NotificationPromptModal';
+import { BugReportsSection } from '../components/workspace/BugReportsSection';
+import { BugReportFormModal } from '../components/workspace/BugReportFormModal';
 import { Button } from '../components/ui/Button';
 
 export function WorkspacePage() {
   const { token, user, sessions, switchTeam, startAddTeam, logout } = useAuth();
   const { showToast } = useToast();
+  const { t } = useI18n();
 
+  const [activeTab, setActiveTab] = useState<'tasks' | 'bugs'>('tasks');
   const [workspace, setWorkspace] = useState<WorkspaceData | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [bugs, setBugs] = useState<BugReport[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [browserPermission, setBrowserPermission] = useState<
     NotificationPermission | 'unsupported'
   >(() => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission));
+  const [notifPromptOpen, setNotifPromptOpen] = useState(false);
 
   // Team Lead filter
   const [selectedMemberId, setSelectedMemberId] = useState('');
 
   // Active modals & action state
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [busyBugId, setBusyBugId] = useState<string | null>(null);
   const [detailTask, setDetailTask] = useState<Task | null>(null);
   const [unlockTarget, setUnlockTarget] = useState<Task | null>(null);
   const [prTarget, setPrTarget] = useState<Task | null>(null);
   const [helpTarget, setHelpTarget] = useState<Task | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [bugFormOpen, setBugFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [membersModalOpen, setMembersModalOpen] = useState(false);
 
   const teamId = user?.teamId ?? '';
   const isLead = user?.role === 'LEAD';
+
+  // Show notification opt-in modal upon entering a team if permission is still default
+  useEffect(() => {
+    if (!teamId) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'default') return;
+    const promptKey = `onewaytasks_notif_prompted_${teamId}`;
+    if (!sessionStorage.getItem(promptKey)) {
+      const timer = window.setTimeout(() => {
+        setNotifPromptOpen(true);
+      }, 450);
+      return () => window.clearTimeout(timer);
+    }
+  }, [teamId]);
 
   const sendBrowserNotification = useCallback((title: string, body: string) => {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
@@ -62,17 +85,28 @@ export function WorkspacePage() {
   }, []);
 
   const handleEnableBrowserNotifications = useCallback(async () => {
+    if (teamId) {
+      sessionStorage.setItem(`onewaytasks_notif_prompted_${teamId}`, '1');
+    }
+    setNotifPromptOpen(false);
     if (typeof Notification === 'undefined') return;
     try {
       const result = await Notification.requestPermission();
       setBrowserPermission(result);
       if (result === 'granted') {
-        showToast('Уведомления на устройстве включены', 'success');
+        showToast(t('notifEnabledToast'), 'success');
       }
     } catch {
       // ignore
     }
-  }, [showToast]);
+  }, [teamId, showToast, t]);
+
+  const handleDismissNotifPrompt = useCallback(() => {
+    if (teamId) {
+      sessionStorage.setItem(`onewaytasks_notif_prompted_${teamId}`, '1');
+    }
+    setNotifPromptOpen(false);
+  }, [teamId]);
 
   const loadWorkspaceData = useCallback(async () => {
     if (!teamId) return;
@@ -83,22 +117,24 @@ export function WorkspacePage() {
     setPrTarget(null);
     setHelpTarget(null);
     try {
-      const [wsRes, tasksRes, notifRes] = await Promise.all([
+      const [wsRes, tasksRes, notifRes, bugsRes] = await Promise.all([
         api.getWorkspace(teamId),
         api.listTasks(teamId),
         api.listNotifications(teamId),
+        api.listBugReports(teamId),
       ]);
       setWorkspace(wsRes.workspace);
       setTasks(tasksRes.tasks);
       setNotifications(notifRes.notifications);
+      setBugs(bugsRes.bugs);
       setError(null);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        showToast('Сессия истекла. Войдите снова.', 'error');
+        showToast('Session expired', 'error');
         logout(teamId);
         return;
       }
-      setError(err instanceof ApiError ? err.message : 'Не удалось загрузить рабочее пространство');
+      setError(err instanceof ApiError ? err.message : 'Failed to load workspace');
     } finally {
       setLoading(false);
     }
@@ -151,6 +187,18 @@ export function WorkspacePage() {
     setDetailTask((curr) => (curr && curr.id === id ? null : curr));
   }, []);
 
+  const handleSocketBugCreated = useCallback((bug: BugReport) => {
+    setBugs((prev) => (prev.some((b) => b.id === bug.id) ? prev : [bug, ...prev]));
+  }, []);
+
+  const handleSocketBugUpdated = useCallback((updated: BugReport) => {
+    setBugs((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+  }, []);
+
+  const handleSocketBugDeleted = useCallback(({ id }: { id: string }) => {
+    setBugs((prev) => prev.filter((b) => b.id !== id));
+  }, []);
+
   const handleSocketNotification = useCallback(
     (notification: AppNotification) => {
       if (!user || notification.teamId !== user.teamId) return;
@@ -169,17 +217,21 @@ export function WorkspacePage() {
 
       if (notification.type === 'TASK_ASSIGNED') {
         showToast(notification.message, 'info');
-        sendBrowserNotification('Новая задача в OneWay Tasks', notification.message);
+        sendBrowserNotification(t('notifTaskAssigned'), notification.message);
       } else if (notification.type === 'HELP_REQUEST') {
         const summary = `${notification.senderName}: ${notification.message}`;
         showToast(summary, 'info');
         sendBrowserNotification(
-          `Нужна помощь (${notification.senderName})`,
+          `${notification.senderName} ${t('notifHelpRequest')}`,
           `${notification.taskTitle ? `${notification.taskTitle} — ` : ''}${notification.message}`
         );
+      } else if (notification.type === 'BUG_REPORT') {
+        const summary = `${notification.senderName} ${t('notifBugReport')}: ${notification.taskTitle ?? ''}`;
+        showToast(summary, 'info');
+        sendBrowserNotification(summary, notification.message);
       }
     },
-    [user, showToast, sendBrowserNotification]
+    [user, showToast, sendBrowserNotification, t]
   );
 
   const { connected } = useTeamSocket({
@@ -190,6 +242,9 @@ export function WorkspacePage() {
     onTaskDeleted: handleSocketTaskDeleted,
     onTeamUpdated: refreshWorkspaceMeta,
     onNotification: handleSocketNotification,
+    onBugCreated: handleSocketBugCreated,
+    onBugUpdated: handleSocketBugUpdated,
+    onBugDeleted: handleSocketBugDeleted,
   });
 
   // Partition tasks into two sections
@@ -209,6 +264,11 @@ export function WorkspacePage() {
     return withAssignee.filter((t) => t.assigneeId === user?.memberId);
   }, [tasks, isLead, selectedMemberId, user?.memberId]);
 
+  const openBugsCount = useMemo(
+    () => bugs.filter((b) => b.status !== 'RESOLVED').length,
+    [bugs]
+  );
+
   const handleOpenTaskById = async (taskId: string) => {
     try {
       const { task: fullTask } = await api.getTask(taskId);
@@ -218,7 +278,7 @@ export function WorkspacePage() {
         setDetailTask(fullTask);
       }
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : 'Не удалось открыть задачу', 'error');
+      showToast(err instanceof ApiError ? err.message : 'Error', 'error');
     }
   };
 
@@ -243,7 +303,12 @@ export function WorkspacePage() {
         prev.map((n) => (n.id === notification.id ? { ...n, isRead: true } : n))
       );
     }
+    if (notification.type === 'BUG_REPORT') {
+      setActiveTab('bugs');
+      return;
+    }
     if (notification.taskId) {
+      setActiveTab('tasks');
       await handleOpenTaskById(notification.taskId);
     }
   };
@@ -254,9 +319,9 @@ export function WorkspacePage() {
       const { task: updated } = await api.takeTask(task.id);
       handleSocketTaskUpdated(updated);
       refreshWorkspaceMeta();
-      showToast('Задача назначена вам', 'success');
+      showToast(t('statusAssigned'), 'success');
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : 'Не удалось взять задачу', 'error');
+      showToast(err instanceof ApiError ? err.message : 'Error', 'error');
     } finally {
       setBusyTaskId(null);
     }
@@ -268,9 +333,9 @@ export function WorkspacePage() {
       const { task: updated } = await api.updateTaskStatus(task.id, 'IN_PROGRESS');
       handleSocketTaskUpdated(updated);
       refreshWorkspaceMeta();
-      showToast('Статус изменен на «В работе»', 'info');
+      showToast(t('statusInProgress'), 'info');
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : 'Не удалось обновить статус', 'error');
+      showToast(err instanceof ApiError ? err.message : 'Error', 'error');
     } finally {
       setBusyTaskId(null);
     }
@@ -291,9 +356,9 @@ export function WorkspacePage() {
       handleSocketTaskUpdated(updated);
       refreshWorkspaceMeta();
       setPrTarget(null);
-      showToast('Задача выполнена', 'success');
+      showToast(t('statusDone'), 'success');
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Не удалось завершить задачу';
+      const msg = err instanceof ApiError ? err.message : 'Error';
       showToast(msg, 'error');
       throw err;
     } finally {
@@ -302,17 +367,42 @@ export function WorkspacePage() {
   };
 
   const handleDeleteTask = async (task: Task) => {
-    if (!window.confirm(`Удалить задачу «${task.title}»?`)) return;
+    if (!window.confirm(`${t('delete')} «${task.title}»?`)) return;
     setBusyTaskId(task.id);
     try {
       await api.deleteTask(task.id);
       handleSocketTaskDeleted({ id: task.id });
       refreshWorkspaceMeta();
-      showToast('Задача удалена', 'info');
+      showToast(t('delete'), 'info');
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : 'Не удалось удалить задачу', 'error');
+      showToast(err instanceof ApiError ? err.message : 'Error', 'error');
     } finally {
       setBusyTaskId(null);
+    }
+  };
+
+  const handleUpdateBugStatus = async (bugId: string, status: BugReportStatus) => {
+    setBusyBugId(bugId);
+    try {
+      const { bug } = await api.updateBugReportStatus(bugId, status);
+      handleSocketBugUpdated(bug);
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Error', 'error');
+    } finally {
+      setBusyBugId(null);
+    }
+  };
+
+  const handleDeleteBug = async (bug: BugReport) => {
+    if (!window.confirm(`${t('delete')} «${bug.title}»?`)) return;
+    setBusyBugId(bug.id);
+    try {
+      await api.deleteBugReport(bug.id);
+      handleSocketBugDeleted({ id: bug.id });
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Error', 'error');
+    } finally {
+      setBusyBugId(null);
     }
   };
 
@@ -343,13 +433,49 @@ export function WorkspacePage() {
         socketConnected={connected}
       />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-8 space-y-8">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-7 space-y-6">
+        {/* Workspace Navigation Tabs: Tasks | Bug Reports */}
+        <div className="flex items-center gap-1.5 border-b border-gray-200">
+          <button
+            type="button"
+            onClick={() => setActiveTab('tasks')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
+              activeTab === 'tasks'
+                ? 'border-[#2563EB] text-[#2563EB]'
+                : 'border-transparent text-gray-500 hover:text-gray-800'
+            }`}
+          >
+            <ListTodo className="w-4 h-4" />
+            <span>{t('tabTasks')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('bugs')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
+              activeTab === 'bugs'
+                ? 'border-[#2563EB] text-[#2563EB]'
+                : 'border-transparent text-gray-500 hover:text-gray-800'
+            }`}
+          >
+            <Bug className="w-4 h-4" />
+            <span>{t('tabBugs')}</span>
+            {openBugsCount > 0 && (
+              <span className="font-mono text-[11px] px-1.5 py-0.2 rounded-full bg-red-100 text-red-700">
+                {openBugsCount}
+              </span>
+            )}
+          </button>
+        </div>
+
         {loading ? (
           <div className="space-y-6">
             <div className="h-6 w-40 bg-gray-200 rounded animate-pulse" />
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {[1, 2, 3].map((i) => (
-                <div key={i} className="h-44 rounded-xl bg-white border border-gray-200 animate-pulse" />
+                <div
+                  key={i}
+                  className="h-44 rounded-xl bg-white border border-gray-200 animate-pulse"
+                />
               ))}
             </div>
           </div>
@@ -358,12 +484,21 @@ export function WorkspacePage() {
             <p className="text-sm text-red-700 mb-3">{error}</p>
             <Button variant="secondary" size="sm" onClick={loadWorkspaceData}>
               <RefreshCw className="w-3.5 h-3.5" />
-              Повторить
+              {t('retry')}
             </Button>
           </div>
+        ) : activeTab === 'bugs' ? (
+          <BugReportsSection
+            bugs={bugs}
+            userRole={user.role}
+            busyBugId={busyBugId}
+            onCreateBug={() => setBugFormOpen(true)}
+            onUpdateStatus={handleUpdateBugStatus}
+            onDeleteBug={handleDeleteBug}
+          />
         ) : (
-          <>
-            {/* Section 1: Общие задачи */}
+          <div className="space-y-8">
+            {/* Section 1: Shared Tasks */}
             <section aria-labelledby="common-tasks-heading">
               <div className="flex items-center justify-between mb-3.5">
                 <div className="flex items-center gap-2">
@@ -371,25 +506,23 @@ export function WorkspacePage() {
                     id="common-tasks-heading"
                     className="text-sm sm:text-base font-semibold text-gray-900"
                   >
-                    Общие задачи
+                    {t('commonTasks')}
                   </h2>
                   <span className="font-mono text-xs px-2 py-0.5 rounded-full bg-gray-200/70 text-gray-700">
                     {commonTasks.length}
                   </span>
                 </div>
                 <span className="text-xs text-gray-500 hidden sm:inline">
-                  Свободные задачи, доступные для взятия в работу
+                  {t('commonTasksHint')}
                 </span>
               </div>
 
               {commonTasks.length === 0 ? (
                 <div className="bg-white border border-gray-200 border-dashed rounded-xl p-8 text-center">
                   <Inbox className="w-5 h-5 text-gray-400 mx-auto mb-2" />
-                  <p className="text-sm font-medium text-gray-700">Нет свободных общих задач</p>
+                  <p className="text-sm font-medium text-gray-700">{t('noCommonTasks')}</p>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    {isLead
-                      ? 'Создайте новую задачу, и она появится здесь.'
-                      : 'Все задачи уже разобраны участниками команды.'}
+                    {isLead ? t('noCommonTasksLead') : t('noCommonTasksMember')}
                   </p>
                 </div>
               ) : (
@@ -413,8 +546,11 @@ export function WorkspacePage() {
               )}
             </section>
 
-            {/* Section 2: Назначенные вам / Задачи участников */}
-            <section aria-labelledby="assigned-tasks-heading" className="pt-2 border-t border-gray-200/70">
+            {/* Section 2: Assigned Tasks */}
+            <section
+              aria-labelledby="assigned-tasks-heading"
+              className="pt-2 border-t border-gray-200/70"
+            >
               <div className="flex items-center justify-between mb-3.5">
                 <div className="flex items-center gap-2">
                   <h2
@@ -423,11 +559,11 @@ export function WorkspacePage() {
                   >
                     {isLead
                       ? selectedMemberId
-                        ? `Назначенные: ${
+                        ? `${t('assignedToPrefix')}: ${
                             workspace?.members.find((m) => m.id === selectedMemberId)?.name ?? ''
                           }`
-                        : 'Назначенные задачи команды'
-                      : 'Назначенные вам'}
+                        : t('assignedTeamTasks')
+                      : t('assignedToYou')}
                   </h2>
                   <span className="font-mono text-xs px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#2563EB]">
                     {assignedTasks.length}
@@ -439,12 +575,10 @@ export function WorkspacePage() {
                 <div className="bg-white border border-gray-200 border-dashed rounded-xl p-8 text-center">
                   <CheckCircle2 className="w-5 h-5 text-gray-400 mx-auto mb-2" />
                   <p className="text-sm font-medium text-gray-700">
-                    {isLead ? 'Назначенных задач нет' : 'У вас пока нет назначенных задач'}
+                    {isLead ? t('noAssignedTasksLead') : t('noAssignedTasksMember')}
                   </p>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    {isLead
-                      ? 'Назначьте исполнителя при создании задачи или дождитесь, пока участники возьмут задачи.'
-                      : 'Выберите задачу из секции «Общие задачи» выше и нажмите «Взять».'}
+                    {isLead ? t('noAssignedHintLead') : t('noAssignedHintMember')}
                   </p>
                 </div>
               ) : (
@@ -467,11 +601,17 @@ export function WorkspacePage() {
                 </div>
               )}
             </section>
-          </>
+          </div>
         )}
       </main>
 
       {/* Modals */}
+      <NotificationPromptModal
+        open={notifPromptOpen}
+        onEnable={handleEnableBrowserNotifications}
+        onLater={handleDismissNotifPrompt}
+      />
+
       <UnlockTaskModal
         task={unlockTarget}
         onClose={() => setUnlockTarget(null)}
@@ -505,6 +645,8 @@ export function WorkspacePage() {
       <TaskFormModal
         open={formOpen}
         teamId={teamId}
+        userRole={user.role}
+        currentMemberId={user.memberId}
         members={workspace?.members ?? []}
         tags={workspace?.tags ?? []}
         editingTask={editingTask}
@@ -525,6 +667,14 @@ export function WorkspacePage() {
             prev ? { ...prev, tags: [...prev.tags, tag] } : prev
           );
         }}
+      />
+
+      <BugReportFormModal
+        open={bugFormOpen}
+        teamId={teamId}
+        tags={workspace?.tags ?? []}
+        onClose={() => setBugFormOpen(false)}
+        onCreated={handleSocketBugCreated}
       />
 
       <PrConfirmModal

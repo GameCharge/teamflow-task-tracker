@@ -16,14 +16,17 @@ import {
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { api, ApiError } from '../../api/client';
-import type { Tag, Task, WorkspaceMember } from '../../types';
+import type { Tag, Task, UserRole, WorkspaceMember } from '../../types';
 import { getQuickDeadlineDate, toDateInputValue } from '../../utils/date';
 import { useToast } from '../../context/ToastContext';
+import { useI18n } from '../../context/LanguageContext';
 import { MarkdownContextMenu, type MarkdownAction } from './MarkdownContextMenu';
 
 interface TaskFormModalProps {
   open: boolean;
   teamId: string;
+  userRole: UserRole;
+  currentMemberId: string | null;
   members: WorkspaceMember[];
   tags: Tag[];
   editingTask: Task | null;
@@ -46,6 +49,8 @@ const TAG_COLORS = [
 export function TaskFormModal({
   open,
   teamId,
+  userRole,
+  currentMemberId,
   members,
   tags,
   editingTask,
@@ -54,7 +59,9 @@ export function TaskFormModal({
   onTagCreated,
 }: TaskFormModalProps) {
   const { showToast } = useToast();
+  const { t } = useI18n();
   const isEdit = Boolean(editingTask);
+  const isMember = userRole === 'MEMBER';
 
   const [title, setTitle] = useState('');
   const [shortDescription, setShortDescription] = useState('');
@@ -185,7 +192,7 @@ export function TaskFormModal({
       setShortDescription('');
       setFullDescription('');
       setSelectedTagIds([]);
-      setAssigneeId('');
+      setAssigneeId(isMember && currentMemberId ? currentMemberId : '');
       setDeadline('');
       setRequirePr(false);
       setIsPasswordProtected(false);
@@ -195,7 +202,7 @@ export function TaskFormModal({
     setShowNewTag(false);
     setNewTagName('');
     setError(null);
-  }, [open, editingTask]);
+  }, [open, editingTask, isMember, currentMemberId]);
 
   const toggleTag = (tagId: string) => {
     setSelectedTagIds((prev) => {
@@ -450,14 +457,16 @@ export function TaskFormModal({
             <label className="text-xs font-medium text-gray-700">
               Теги ({selectedTagIds.length}/3)
             </label>
-            <button
-              type="button"
-              onClick={() => setShowNewTag((v) => !v)}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#2563EB] hover:text-[#1D4ED8]"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Свой тег
-            </button>
+            {!isMember && (
+              <button
+                type="button"
+                onClick={() => setShowNewTag((v) => !v)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#2563EB] hover:text-[#1D4ED8]"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {t('customTag')}
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-1.5">
@@ -528,22 +537,28 @@ export function TaskFormModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-medium text-gray-700 mb-1">
-              Исполнитель
+              {t('assignee')}
             </label>
-            <select
-              value={assigneeId}
-              onChange={(e) => setAssigneeId(e.target.value)}
-              className="w-full h-9 px-3 rounded-lg border border-gray-200 text-sm bg-white focus:border-[#2563EB] focus:outline-none"
-            >
-              {!(isEdit && editingTask?.assigneeId) && (
-                <option value="">Разместить в общих задачах</option>
-              )}
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} (в работе: {m.inProgressCount})
-                </option>
-              ))}
-            </select>
+            {isMember ? (
+              <div className="h-9 px-3 rounded-lg border border-gray-200 bg-gray-50 text-xs text-gray-600 flex items-center">
+                {t('onlyForYourself')}
+              </div>
+            ) : (
+              <select
+                value={assigneeId}
+                onChange={(e) => setAssigneeId(e.target.value)}
+                className="w-full h-9 px-3 rounded-lg border border-gray-200 text-sm bg-white focus:border-[#2563EB] focus:outline-none"
+              >
+                {!(isEdit && editingTask?.assigneeId) && (
+                  <option value="">{t('placeInCommon')}</option>
+                )}
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} ({t('inWorkCount').toLowerCase()}: {m.inProgressCount})
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div>

@@ -6,6 +6,7 @@ import { api, ApiError } from '../../api/client';
 import type { TeamSummary } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { useI18n } from '../../context/LanguageContext';
 
 interface AuthTeamModalProps {
   team: TeamSummary | null;
@@ -15,6 +16,7 @@ interface AuthTeamModalProps {
 export function AuthTeamModal({ team, onClose }: AuthTeamModalProps) {
   const { login } = useAuth();
   const { showToast } = useToast();
+  const { t } = useI18n();
 
   const [tab, setTab] = useState<'MEMBER' | 'LEAD'>('MEMBER');
   const [memberId, setMemberId] = useState('');
@@ -37,7 +39,7 @@ export function AuthTeamModal({ team, onClose }: AuthTeamModalProps) {
     setError(null);
 
     if (tab === 'MEMBER' && !memberId) {
-      setError('Выберите имя из списка участников');
+      setError(t('noActiveMembers'));
       return;
     }
 
@@ -50,10 +52,10 @@ export function AuthTeamModal({ team, onClose }: AuthTeamModalProps) {
 
       const result = await api.authTeam(team.id, payload);
       login(result.token, result.user);
-      showToast(`Добро пожаловать в «${team.name}»`, 'success');
+      showToast(`${t('welcomeToast')} «${team.name}»`, 'success');
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Ошибка авторизации');
+      setError(err instanceof ApiError ? err.message : 'Auth error');
     } finally {
       setLoading(false);
     }
@@ -63,7 +65,7 @@ export function AuthTeamModal({ team, onClose }: AuthTeamModalProps) {
     <Modal
       open={Boolean(team)}
       onClose={onClose}
-      title={team ? `Вход в команду «${team.name}»` : 'Вход в команду'}
+      title={team ? `${t('loginToTeam')} «${team.name}»` : t('loginToTeam')}
       size="sm"
     >
       <div className="space-y-4">
@@ -82,7 +84,7 @@ export function AuthTeamModal({ team, onClose }: AuthTeamModalProps) {
                 : 'text-gray-600 hover:text-gray-900'
             }`}
           >
-            Я участник
+            {t('iAmMember')}
           </button>
           <button
             type="button"
@@ -97,7 +99,7 @@ export function AuthTeamModal({ team, onClose }: AuthTeamModalProps) {
                 : 'text-gray-600 hover:text-gray-900'
             }`}
           >
-            Я тимлид
+            {t('iAmLead')}
           </button>
         </div>
 
@@ -112,7 +114,7 @@ export function AuthTeamModal({ team, onClose }: AuthTeamModalProps) {
           {tab === 'MEMBER' && (
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">
-                Ваше имя
+                {t('yourName')}
               </label>
               {team && team.members.length > 0 ? (
                 <select
@@ -127,16 +129,14 @@ export function AuthTeamModal({ team, onClose }: AuthTeamModalProps) {
                   ))}
                 </select>
               ) : (
-                <p className="text-xs text-gray-500 py-2">
-                  В этой команде пока нет активных участников.
-                </p>
+                <p className="text-xs text-gray-500 py-2">{t('noActiveMembers')}</p>
               )}
             </div>
           )}
 
           <div>
             <label className="block text-xs font-medium text-gray-700 mb-1">
-              {tab === 'LEAD' ? 'Пароль тимлида' : 'Общий пароль команды'}
+              {tab === 'LEAD' ? t('leadPassword') : t('personalMemberPassword')}
             </label>
             <input
               type="password"
@@ -144,14 +144,14 @@ export function AuthTeamModal({ team, onClose }: AuthTeamModalProps) {
               autoFocus
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Введите пароль"
+              placeholder={t('enterPasswordPlaceholder')}
               className="w-full h-9 px-3 rounded-lg border border-gray-200 text-sm bg-white focus:border-[#2563EB] focus:outline-none"
             />
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={onClose} disabled={loading}>
-              Отмена
+              {t('cancel')}
             </Button>
             <Button
               type="submit"
@@ -159,7 +159,7 @@ export function AuthTeamModal({ team, onClose }: AuthTeamModalProps) {
               loading={loading}
               disabled={tab === 'MEMBER' && (!team || team.members.length === 0)}
             >
-              Войти
+              {t('enter')}
             </Button>
           </div>
         </form>

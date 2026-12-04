@@ -3,6 +3,7 @@ import { GitPullRequest, AlertCircle } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import type { Task } from '../../types';
+import { useI18n } from '../../context/LanguageContext';
 
 interface PrConfirmModalProps {
   task: Task | null;
@@ -21,6 +22,7 @@ function isValidUrl(value: string): boolean {
 }
 
 export function PrConfirmModal({ task, loading, onClose, onConfirm }: PrConfirmModalProps) {
+  const { t } = useI18n();
   const [prUrl, setPrUrl] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -57,17 +59,14 @@ export function PrConfirmModal({ task, loading, onClose, onConfirm }: PrConfirmM
     <Modal
       open={Boolean(task)}
       onClose={onClose}
-      title="Подтверждение выполнения"
+      title={t('prModalTitle')}
       subtitle={task?.title}
       size="sm"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="flex items-start gap-2.5 p-3 rounded-lg bg-blue-50/70 border border-blue-200/70 text-xs text-blue-900">
           <GitPullRequest className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
-          <span>
-            Для этой задачи включено обязательное требование Pull Request. Укажите ссылку на PR,
-            чтобы перевести задачу в статус «Выполнено».
-          </span>
+          <span>{t('prModalNotice')}</span>
         </div>
 
         {error && (
@@ -79,7 +78,7 @@ export function PrConfirmModal({ task, loading, onClose, onConfirm }: PrConfirmM
 
         <div>
           <label className="block text-xs font-medium text-gray-700 mb-1">
-            Ссылка на Pull Request
+            {t('prModalLabel')}
           </label>
           <input
             type="url"
@@ -97,10 +96,10 @@ export function PrConfirmModal({ task, loading, onClose, onConfirm }: PrConfirmM
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
           <Button variant="secondary" onClick={onClose} disabled={loading}>
-            Отмена
+            {t('cancel')}
           </Button>
           <Button type="submit" variant="success" loading={loading}>
-            Подтвердить выполнение
+            {t('prModalConfirm')}
           </Button>
         </div>
       </form>

@@ -1,6 +1,8 @@
 import type {
   AppNotification,
   AuthUser,
+  BugReport,
+  BugReportStatus,
   Tag,
   Task,
   TaskStatus,
@@ -71,8 +73,8 @@ export const api = {
     masterPassword: string;
     name: string;
     leadPassword: string;
-    memberPassword: string;
-    members: string[];
+    memberPassword?: string;
+    members: Array<{ name: string; password: string }>;
   }) =>
     request<{ team: TeamSummary }>('/teams', {
       method: 'POST',
@@ -94,10 +96,16 @@ export const api = {
     request<{ workspace: WorkspaceData }>(`/teams/${teamId}/workspace`),
 
   // Members
-  addMember: (teamId: string, name: string) =>
+  addMember: (teamId: string, name: string, password: string) =>
     request<{ member: WorkspaceMember }>(`/teams/${teamId}/members`, {
       method: 'POST',
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, password }),
+    }),
+
+  updateMemberPassword: (teamId: string, memberId: string, password: string) =>
+    request<{ success: boolean }>(`/teams/${teamId}/members/${memberId}/password`, {
+      method: 'PATCH',
+      body: JSON.stringify({ password }),
     }),
 
   removeMember: (teamId: string, memberId: string) =>
@@ -201,5 +209,34 @@ export const api = {
     request<{ notification: AppNotification }>(`/tasks/${taskId}/help`, {
       method: 'POST',
       body: JSON.stringify({ message }),
+    }),
+
+  // Bug Reports
+  listBugReports: (teamId: string) =>
+    request<{ bugs: BugReport[] }>(`/teams/${teamId}/bugs`),
+
+  createBugReport: (
+    teamId: string,
+    payload: {
+      title: string;
+      description: string;
+      stepsToReproduce: string;
+      tagId: string | null;
+    }
+  ) =>
+    request<{ bug: BugReport }>(`/teams/${teamId}/bugs`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateBugReportStatus: (bugId: string, status: BugReportStatus) =>
+    request<{ bug: BugReport }>(`/bugs/${bugId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+
+  deleteBugReport: (bugId: string) =>
+    request<{ success: boolean }>(`/bugs/${bugId}`, {
+      method: 'DELETE',
     }),
 };

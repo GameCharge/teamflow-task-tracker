@@ -60,7 +60,24 @@ export interface WorkspaceData {
   tags: Tag[];
 }
 
-export type NotificationType = 'TASK_ASSIGNED' | 'HELP_REQUEST';
+export type NotificationType = 'TASK_ASSIGNED' | 'HELP_REQUEST' | 'BUG_REPORT';
+
+export type BugReportStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
+
+export interface BugReport {
+  id: string;
+  teamId: string;
+  title: string;
+  description: string;
+  stepsToReproduce: string;
+  tagId: string | null;
+  tag: Tag | null;
+  reporterName: string;
+  reporterMemberId: string | null;
+  status: BugReportStatus;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface AppNotification {
   id: string;
