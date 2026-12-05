@@ -120,6 +120,17 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  updateTag: (teamId: string, tagId: string, payload: { name: string; color: string }) =>
+    request<{ tag: Tag }>(`/teams/${teamId}/tags/${tagId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteTag: (teamId: string, tagId: string) =>
+    request<{ success: boolean }>(`/teams/${teamId}/tags/${tagId}`, {
+      method: 'DELETE',
+    }),
+
   // Tasks
   listTasks: (teamId: string, memberId?: string) => {
     const query = memberId ? `?memberId=${encodeURIComponent(memberId)}` : '';

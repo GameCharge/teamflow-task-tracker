@@ -22,6 +22,7 @@ import { TaskFormModal } from '../components/workspace/TaskFormModal';
 import { UnlockTaskModal } from '../components/workspace/UnlockTaskModal';
 import { PrConfirmModal } from '../components/workspace/PrConfirmModal';
 import { ManageMembersModal } from '../components/workspace/ManageMembersModal';
+import { ManageTagsModal } from '../components/workspace/ManageTagsModal';
 import { HelpRequestModal } from '../components/workspace/HelpRequestModal';
 import { NotificationPromptModal } from '../components/workspace/NotificationPromptModal';
 import { BugReportsSection } from '../components/workspace/BugReportsSection';
@@ -61,6 +62,7 @@ export function WorkspacePage() {
   const [bugFormOpen, setBugFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [membersModalOpen, setMembersModalOpen] = useState(false);
+  const [tagsModalOpen, setTagsModalOpen] = useState(false);
 
   const teamId = user?.teamId ?? '';
   const isLead = user?.role === 'LEAD';
@@ -504,6 +506,7 @@ export function WorkspacePage() {
           setFormOpen(true);
         }}
         onManageMembers={() => setMembersModalOpen(true)}
+        onManageTags={() => setTagsModalOpen(true)}
         onLogout={() => logout(user.teamId)}
         onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
         onSelectNotification={handleSelectNotification}
@@ -869,6 +872,17 @@ export function WorkspacePage() {
         teamId={teamId}
         members={workspace?.members ?? []}
         onClose={() => setMembersModalOpen(false)}
+        onUpdated={() => {
+          refreshWorkspaceMeta();
+          loadWorkspaceData();
+        }}
+      />
+
+      <ManageTagsModal
+        open={tagsModalOpen}
+        teamId={teamId}
+        tags={workspace?.tags ?? []}
+        onClose={() => setTagsModalOpen(false)}
         onUpdated={() => {
           refreshWorkspaceMeta();
           loadWorkspaceData();

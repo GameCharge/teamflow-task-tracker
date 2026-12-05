@@ -145,6 +145,46 @@ router.post(
   }
 );
 
+// PATCH /api/teams/:teamId/tags/:tagId - Update tag name and color (Team Lead only)
+router.patch(
+  '/:teamId/tags/:tagId',
+  authenticate,
+  enforceTeamParam,
+  requireTeamLead,
+  async (req, res, next) => {
+    try {
+      const data = createTagSchema.parse(req.body);
+      const tag = await teamService.updateTag(
+        param(req.params.teamId),
+        param(req.params.tagId),
+        data
+      );
+      res.json({ tag });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// DELETE /api/teams/:teamId/tags/:tagId - Delete tag (Team Lead only)
+router.delete(
+  '/:teamId/tags/:tagId',
+  authenticate,
+  enforceTeamParam,
+  requireTeamLead,
+  async (req, res, next) => {
+    try {
+      const result = await teamService.deleteTag(
+        param(req.params.teamId),
+        param(req.params.tagId)
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 // GET /api/teams/:teamId/notifications - List notifications for current user
 router.get(
   '/:teamId/notifications',

@@ -362,6 +362,51 @@ export async function createTag(teamId: string, input: { name: string; color: st
   return tag;
 }
 
+export async function updateTag(
+  teamId: string,
+  tagId: string,
+  input: { name: string; color: string }
+) {
+  const existing = await prisma.tag.findFirst({
+    where: { id: tagId, teamId },
+  });
+
+  if (!existing) {
+    throw new AppError('Тег не найден', 404, 'TAG_NOT_FOUND');
+  }
+
+  const tag = await prisma.tag.update({
+    where: { id: tagId },
+    data: {
+      name: input.name.trim(),
+      color: input.color,
+    },
+    select: {
+      id: true,
+      name: true,
+      color: true,
+      isDefault: true,
+    },
+  });
+
+  emitToTeam(teamId, 'team:updated', { teamId });
+  return tag;
+}
+
+export async function deleteTag(teamId: string, tagId: string) {
+  const existing = await prisma.tag.findFirst({
+    where: { id: tagId, teamId },
+  });
+
+  if (!existing) {
+    throw new AppError('Тег не найден', 404, 'TAG_NOT_FOUND');
+  }
+
+  await prisma.tag.delete({ where: { id: tagId } });
+  emitToTeam(teamId, 'team:updated', { teamId });
+  return { success: true };
+}
+
 export async function deleteTeam(teamId: string, masterPassword: string) {
   if (!verifyMasterPassword(masterPassword, env.masterPassword)) {
     throw new AppError('Неверный мастер-пароль системы', 403, 'INVALID_MASTER_PASSWORD');

@@ -3,6 +3,7 @@ import {
   Plus,
   LogOut,
   Users,
+  Tag as TagIcon,
   Shield,
   User as UserIcon,
   ChevronDown,
@@ -29,6 +30,7 @@ interface WorkspaceHeaderProps {
   onAddTeam: () => void;
   onCreateTask: () => void;
   onManageMembers: () => void;
+  onManageTags: () => void;
   onLogout: () => void;
   onMarkAllNotificationsRead: () => void;
   onSelectNotification: (notification: AppNotification) => void;
@@ -49,6 +51,7 @@ export function WorkspaceHeader({
   onAddTeam,
   onCreateTask,
   onManageMembers,
+  onManageTags,
   onLogout,
   onMarkAllNotificationsRead,
   onSelectNotification,
@@ -174,10 +177,21 @@ export function WorkspaceHeader({
             />
 
             {isLead && (
-              <Button variant="secondary" size="sm" onClick={onManageMembers} title={t('membersBtn')}>
-                <Users className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">{t('membersBtn')}</span>
-              </Button>
+              <>
+                <Button variant="secondary" size="sm" onClick={onManageTags} title={t('tagsBtn')}>
+                  <TagIcon className="w-3.5 h-3.5" />
+                  <span className="hidden lg:inline">{t('tagsBtn')}</span>
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={onManageMembers}
+                  title={t('membersBtn')}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">{t('membersBtn')}</span>
+                </Button>
+              </>
             )}
 
             <Button variant="primary" size="sm" onClick={onCreateTask}>
