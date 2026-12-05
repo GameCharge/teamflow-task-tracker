@@ -29,15 +29,43 @@ export function Modal({
 }: ModalProps) {
   useEffect(() => {
     if (!open) return;
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', onKeyDown);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+
+    // Robust iOS Safari / PWA scroll lock
+    const scrollY = window.scrollY;
+    const html = document.documentElement;
+    const body = document.body;
+
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyPosition = body.style.position;
+    const prevBodyTop = body.style.top;
+    const prevBodyLeft = body.style.left;
+    const prevBodyRight = body.style.right;
+    const prevBodyWidth = body.style.width;
+    const prevBodyOverflow = body.style.overflow;
+
+    html.style.overflow = 'hidden';
+    body.style.position = 'fixed';
+    body.style.top = `-${scrollY}px`;
+    body.style.left = '0';
+    body.style.right = '0';
+    body.style.width = '100%';
+    body.style.overflow = 'hidden';
+
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = prevOverflow;
+      html.style.overflow = prevHtmlOverflow;
+      body.style.position = prevBodyPosition;
+      body.style.top = prevBodyTop;
+      body.style.left = prevBodyLeft;
+      body.style.right = prevBodyRight;
+      body.style.width = prevBodyWidth;
+      body.style.overflow = prevBodyOverflow;
+      window.scrollTo(0, scrollY);
     };
   }, [open, onClose]);
 
@@ -45,7 +73,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-gray-950/35 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-gray-950/45 backdrop-blur-[2px] overscroll-none"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -54,11 +82,14 @@ export function Modal({
       aria-labelledby="modal-title"
     >
       <div
-        className={`w-full ${sizeClasses[size]} bg-white sm:rounded-xl rounded-t-2xl border border-gray-200/90 shadow-xl flex flex-col max-h-[92vh] sm:max-h-[88vh] animate-modal`}
+        className={`w-full ${sizeClasses[size]} bg-white sm:rounded-xl rounded-t-2xl border border-gray-200/90 shadow-xl flex flex-col max-h-[90dvh] sm:max-h-[88dvh] animate-modal overflow-hidden`}
       >
-        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-gray-100 shrink-0">
+        <div className="flex items-start justify-between gap-3 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-gray-100 shrink-0">
           <div className="min-w-0">
-            <h2 id="modal-title" className="text-base font-semibold text-gray-900 leading-snug">
+            <h2
+              id="modal-title"
+              className="text-base font-semibold text-gray-900 leading-snug break-words"
+            >
               {title}
             </h2>
             {subtitle && (
@@ -77,7 +108,12 @@ export function Modal({
             </button>
           </div>
         </div>
-        <div className="overflow-y-auto overflow-x-hidden px-5 py-4 flex-1">{children}</div>
+        <div
+          className="overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y px-4 sm:px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4 flex-1 min-h-0"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );
