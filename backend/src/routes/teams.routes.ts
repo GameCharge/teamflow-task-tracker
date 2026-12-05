@@ -15,6 +15,7 @@ import {
 } from '../utils/validation';
 import * as teamService from '../services/team.service';
 import * as notificationService from '../services/notification.service';
+import { getVapidPublicKey, savePushSubscription } from '../lib/push';
 
 const param = (value: string | string[] | undefined): string =>
   Array.isArray(value) ? value[0] : (value ?? '');
@@ -239,6 +240,41 @@ router.patch(
         notificationId
       );
       res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// GET /api/teams/:teamId/push/vapid-key - Get Web Push VAPID public key
+router.get(
+  '/:teamId/push/vapid-key',
+  authenticate,
+  enforceTeamParam,
+  (_req, res) => {
+    res.json({ publicKey: getVapidPublicKey() });
+  }
+);
+
+// POST /api/teams/:teamId/push/subscribe - Save device Web Push subscription (iOS/Android/Desktop PWA)
+router.post(
+  '/:teamId/push/subscribe',
+  authenticate,
+  enforceTeamParam,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint : '';
+      const p256dh = typeof req.body?.keys?.p256dh === 'string' ? req.body.keys.p256dh : '';
+      const auth = typeof req.body?.keys?.auth === 'string' ? req.body.keys.auth : '';
+      if (!endpoint || !p256dh || !auth) {
+        res.status(400).json({ error: 'Некорректные данные подписки Web Push' });
+        return;
+      }
+      const result = await savePushSubscription(param(req.params.teamId), req.user!, {
+        endpoint,
+        keys: { p256dh, auth },
+      });
+      res.status(201).json(result);
     } catch (err) {
       next(err);
     }

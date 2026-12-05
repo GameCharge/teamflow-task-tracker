@@ -46,8 +46,9 @@ model Team {
   tags          Tag[]
   notifications Notification[]
   bugReports    BugReport[]
-  groups        TaskGroup[]
-  subgroups     TaskSubgroup[]
+  groups            TaskGroup[]
+  subgroups         TaskSubgroup[]
+  pushSubscriptions PushSubscription[]
 }
 
 model Member {
@@ -189,6 +190,22 @@ model Notification {
 
   @@index([teamId])
   @@index([teamId, targetMemberId])
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  teamId    String
+  role      String
+  memberId  String?
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([teamId])
+  @@index([teamId, memberId])
 }
 
 model BugReport {

@@ -1,6 +1,7 @@
 import { NotificationType } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { emitToTeam } from '../lib/socket';
+import { sendWebPushToTarget } from '../lib/push';
 import type { SessionPayload } from '../lib/jwt';
 import { AppError } from '../middleware/auth';
 
@@ -33,6 +34,31 @@ export async function createAndEmitNotification(input: {
   };
 
   emitToTeam(input.teamId, 'notification:new', serialized);
+
+  const pushTitle =
+    input.type === NotificationType.TASK_ASSIGNED
+      ? 'Новая назначенная задача'
+      : input.type === NotificationType.HELP_REQUEST
+      ? `${input.senderName} просит помощи`
+      : input.type === NotificationType.BUG_REPORT
+      ? `${input.senderName} сообщил(а) о баге`
+      : input.type === NotificationType.PR_SUBMITTED
+      ? 'PR отправлен на ревью'
+      : input.type === NotificationType.REVIEW_ASSIGNED
+      ? 'Вам назначено ревью PR'
+      : input.type === NotificationType.PR_APPROVED
+      ? 'Pull Request утверждён'
+      : 'PR возвращён на доработку';
+
+  void sendWebPushToTarget({
+    teamId: input.teamId,
+    targetRole: input.targetRole,
+    targetMemberId: input.targetMemberId,
+    title: pushTitle,
+    body: input.message,
+    url: '/',
+  });
+
   return serialized;
 }
 

@@ -10,6 +10,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
+import { syncWebPushSubscription } from '../utils/push';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useI18n } from '../context/LanguageContext';
@@ -80,6 +81,14 @@ export function WorkspacePage() {
   const teamId = user?.teamId ?? '';
   const isLead = user?.role === 'LEAD';
 
+  // Automatically sync Web Push subscription if permission is already granted (e.g. iOS PWA)
+  useEffect(() => {
+    if (!teamId) return;
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      void syncWebPushSubscription(teamId);
+    }
+  }, [teamId, user?.memberId, user?.role]);
+
   // Show notification opt-in modal upon entering a team if permission is still default
   useEffect(() => {
     if (!teamId) return;
@@ -93,23 +102,6 @@ export function WorkspacePage() {
     }
   }, [teamId]);
 
-  const sendBrowserNotification = useCallback((title: string, body: string) => {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-    try {
-      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.ready
-          .then((reg) => reg.showNotification(title, { body, icon: '/icons/icon-192.png' }))
-          .catch(() => {
-            new Notification(title, { body, icon: '/icons/icon-192.png' });
-          });
-      } else {
-        new Notification(title, { body, icon: '/icons/icon-192.png' });
-      }
-    } catch {
-      // ignore unsupported notification errors
-    }
-  }, []);
-
   const handleEnableBrowserNotifications = useCallback(async () => {
     if (teamId) {
       sessionStorage.setItem(`onewaytasks_notif_prompted_${teamId}`, '1');
@@ -120,6 +112,9 @@ export function WorkspacePage() {
       const result = await Notification.requestPermission();
       setBrowserPermission(result);
       if (result === 'granted') {
+        if (teamId) {
+          await syncWebPushSubscription(teamId);
+        }
         showToast(t('notifEnabledToast'), 'success');
       }
     } catch {
@@ -242,12 +237,8 @@ export function WorkspacePage() {
       );
 
       showToast(notification.message, 'info');
-      sendBrowserNotification(
-        notification.taskTitle || 'OneWay Tasks',
-        notification.message
-      );
     },
-    [user, showToast, sendBrowserNotification]
+    [user, showToast]
   );
 
   const { connected } = useTeamSocket({

@@ -333,6 +333,15 @@ export const api = {
       body: JSON.stringify({ notificationId }),
     }),
 
+  getVapidPublicKey: (teamId: string) =>
+    request<{ publicKey: string }>(`/teams/${teamId}/push/vapid-key`),
+
+  subscribePush: (teamId: string, subscription: PushSubscriptionJSON) =>
+    request<{ success: boolean }>(`/teams/${teamId}/push/subscribe`, {
+      method: 'POST',
+      body: JSON.stringify(subscription),
+    }),
+
   sendHelpRequest: (taskId: string, message: string) =>
     request<{ notification: AppNotification }>(`/tasks/${taskId}/help`, {
       method: 'POST',

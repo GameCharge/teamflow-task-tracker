@@ -14,6 +14,7 @@
   "dependencies": {
     "@prisma/client": "^6.6.0",
     "@types/multer": "^2.3.0",
+    "@types/web-push": "^3.6.4",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
@@ -23,6 +24,7 @@
     "multer": "^2.5.0",
     "onewaytasks": "file:..",
     "socket.io": "^4.8.1",
+    "web-push": "^4.0.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {
