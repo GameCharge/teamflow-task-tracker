@@ -513,11 +513,11 @@ export function WorkspacePage() {
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-7 space-y-6">
         {/* Workspace Navigation Tabs: Tasks | Review | Bug Reports */}
-        <div className="flex items-center gap-1.5 border-b border-gray-200 overflow-x-auto">
+        <div className="flex items-center gap-1.5 border-b border-gray-200 overflow-x-auto overflow-y-hidden no-scrollbar">
           <button
             type="button"
             onClick={() => setActiveTab('tasks')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'tasks'
                 ? 'border-[#2563EB] text-[#2563EB]'
                 : 'border-transparent text-gray-500 hover:text-gray-800'
@@ -530,7 +530,7 @@ export function WorkspacePage() {
           <button
             type="button"
             onClick={() => setActiveTab('review')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'review'
                 ? 'border-[#2563EB] text-[#2563EB]'
                 : 'border-transparent text-gray-500 hover:text-gray-800'
@@ -548,7 +548,7 @@ export function WorkspacePage() {
           <button
             type="button"
             onClick={() => setActiveTab('bugs')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'bugs'
                 ? 'border-[#2563EB] text-[#2563EB]'
                 : 'border-transparent text-gray-500 hover:text-gray-800'

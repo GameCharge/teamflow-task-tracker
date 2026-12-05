@@ -169,14 +169,17 @@ export function ManageMembersModal({
         </div>
 
         {members.length < 5 ? (
-          <form onSubmit={handleAdd} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+          <form
+            onSubmit={handleAdd}
+            className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2"
+          >
             <input
               type="text"
               required
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder={t('memberNamePlaceholder')}
-              className="h-9 px-3 rounded-lg border border-gray-200 text-sm bg-white focus:border-[#2563EB] focus:outline-none"
+              className="min-w-0 w-full h-9 px-3 rounded-lg border border-gray-200 text-sm bg-white focus:border-[#2563EB] focus:outline-none"
             />
             <input
               type="password"
@@ -185,9 +188,9 @@ export function ManageMembersModal({
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder={t('memberPasswordPlaceholder')}
-              className="h-9 px-3 rounded-lg border border-gray-200 text-sm bg-white focus:border-[#2563EB] focus:outline-none"
+              className="min-w-0 w-full h-9 px-3 rounded-lg border border-gray-200 text-sm bg-white focus:border-[#2563EB] focus:outline-none"
             />
-            <Button type="submit" variant="primary" size="md" loading={loading}>
+            <Button type="submit" variant="primary" size="md" loading={loading} className="shrink-0">
               <Plus className="w-4 h-4" />
               {t('add')}
             </Button>

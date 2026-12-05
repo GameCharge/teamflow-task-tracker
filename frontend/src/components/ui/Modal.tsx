@@ -77,7 +77,7 @@ export function Modal({
             </button>
           </div>
         </div>
-        <div className="overflow-y-auto px-5 py-4 flex-1">{children}</div>
+        <div className="overflow-y-auto overflow-x-hidden px-5 py-4 flex-1">{children}</div>
       </div>
     </div>
   );
