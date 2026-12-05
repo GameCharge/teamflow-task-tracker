@@ -1,7 +1,10 @@
-import { TaskStatus } from '@prisma/client';
+import { NotificationType, TaskStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { AppError } from '../middleware/auth';
 import { emitToTeam } from '../lib/socket';
+import type { SessionPayload } from '../lib/jwt';
+import { isValidHttpUrl } from '../utils/validation';
+import { createAndEmitNotification } from './notification.service';
 
 const LEAD_ASSIGNEE_ID = '__LEAD__';
 
@@ -45,11 +48,13 @@ export async function listTeamGroups(teamId: string) {
     orderBy: { createdAt: 'asc' },
     include: {
       assignee: { select: { id: true, name: true } },
+      reviewer: { select: { id: true, name: true } },
       _count: { select: { tasks: true } },
       subgroups: {
         orderBy: { createdAt: 'asc' },
         include: {
           assignee: { select: { id: true, name: true } },
+          reviewer: { select: { id: true, name: true } },
           _count: { select: { tasks: true } },
         },
       },
@@ -63,6 +68,11 @@ export async function listTeamGroups(teamId: string) {
     shortDescription: g.shortDescription,
     fullDescription: g.fullDescription,
     requirePr: g.requirePr,
+    status: g.status,
+    prUrl: g.prUrl,
+    reviewerId: g.reviewerId,
+    reviewer: g.reviewer ? { id: g.reviewer.id, name: g.reviewer.name } : null,
+    reviewedAt: g.reviewedAt ? g.reviewedAt.toISOString() : null,
     color: g.color,
     ...serializeAssignee(g.assignedToLead, g.assignee),
     tasksCount: g._count.tasks,
@@ -75,6 +85,11 @@ export async function listTeamGroups(teamId: string) {
       shortDescription: sg.shortDescription,
       fullDescription: sg.fullDescription,
       requirePr: sg.requirePr,
+      status: sg.status,
+      prUrl: sg.prUrl,
+      reviewerId: sg.reviewerId,
+      reviewer: sg.reviewer ? { id: sg.reviewer.id, name: sg.reviewer.name } : null,
+      reviewedAt: sg.reviewedAt ? sg.reviewedAt.toISOString() : null,
       ...serializeAssignee(sg.assignedToLead, sg.assignee),
       tasksCount: sg._count.tasks,
       createdAt: sg.createdAt.toISOString(),
@@ -448,4 +463,348 @@ export async function bulkImport(
 
   emitToTeam(teamId, 'team:updated', { teamId });
   return { createdGroups, createdSubgroups, createdTasks };
+}
+
+export async function submitContainerPr(
+  kind: 'group' | 'subgroup',
+  teamId: string,
+  id: string,
+  user: SessionPayload,
+  prUrl: string
+) {
+  const trimmedUrl = prUrl.trim();
+  if (!trimmedUrl || !isValidHttpUrl(trimmedUrl)) {
+    throw new AppError(
+      'Укажите корректную ссылку на Pull Request (http:// или https://)',
+      400,
+      'INVALID_PR_URL'
+    );
+  }
+
+  const sender = user.role === 'LEAD' ? 'Тимлид' : (user.memberName ?? 'Участник');
+
+  if (kind === 'group') {
+    const group = await prisma.taskGroup.findFirst({ where: { id, teamId } });
+    if (!group) throw new AppError('Группа не найдена', 404, 'GROUP_NOT_FOUND');
+
+    if (user.role === 'MEMBER') {
+      const isOwner = group.assigneeId === user.memberId;
+      const isCommon = !group.assigneeId && !group.assignedToLead;
+      if (!isOwner && !isCommon) {
+        throw new AppError('Вы можете отправлять PR только для своих или общих групп', 403, 'FORBIDDEN');
+      }
+    }
+
+    const updated = await prisma.taskGroup.update({
+      where: { id },
+      data: {
+        prUrl: trimmedUrl,
+        status: TaskStatus.IN_REVIEW,
+      },
+      include: {
+        assignee: { select: { id: true, name: true } },
+        reviewer: { select: { id: true, name: true } },
+        _count: { select: { tasks: true } },
+      },
+    });
+
+    emitToTeam(teamId, 'team:updated', { teamId });
+
+    await createAndEmitNotification({
+      teamId,
+      type: NotificationType.PR_SUBMITTED,
+      targetRole: 'LEAD',
+      senderName: sender,
+      taskTitle: `Группа: ${updated.name}`,
+      message: `${sender} отправил(а) PR группы «${updated.name}» на ревью: ${trimmedUrl}`,
+    });
+
+    return {
+      id: updated.id,
+      status: updated.status,
+      prUrl: updated.prUrl,
+      reviewerId: updated.reviewerId,
+      reviewer: updated.reviewer,
+    };
+  }
+
+  const subgroup = await prisma.taskSubgroup.findFirst({
+    where: { id, teamId },
+    include: { group: { select: { assigneeId: true, assignedToLead: true } } },
+  });
+  if (!subgroup) throw new AppError('Подгруппа не найдена', 404, 'SUBGROUP_NOT_FOUND');
+
+  if (user.role === 'MEMBER') {
+    const effectiveAssigneeId = subgroup.assigneeId ?? subgroup.group.assigneeId;
+    const effectiveLead = subgroup.assignedToLead || (!subgroup.assigneeId && subgroup.group.assignedToLead);
+    const isOwner = effectiveAssigneeId === user.memberId;
+    const isCommon = !effectiveAssigneeId && !effectiveLead;
+    if (!isOwner && !isCommon) {
+      throw new AppError('Вы можете отправлять PR только для своих или общих подгрупп', 403, 'FORBIDDEN');
+    }
+  }
+
+  const updated = await prisma.taskSubgroup.update({
+    where: { id },
+    data: {
+      prUrl: trimmedUrl,
+      status: TaskStatus.IN_REVIEW,
+    },
+    include: {
+      assignee: { select: { id: true, name: true } },
+      reviewer: { select: { id: true, name: true } },
+      _count: { select: { tasks: true } },
+    },
+  });
+
+  emitToTeam(teamId, 'team:updated', { teamId });
+
+  await createAndEmitNotification({
+    teamId,
+    type: NotificationType.PR_SUBMITTED,
+    targetRole: 'LEAD',
+    senderName: sender,
+    taskTitle: `Подгруппа: ${updated.name}`,
+    message: `${sender} отправил(а) PR подгруппы «${updated.name}» на ревью: ${trimmedUrl}`,
+  });
+
+  return {
+    id: updated.id,
+    status: updated.status,
+    prUrl: updated.prUrl,
+    reviewerId: updated.reviewerId,
+    reviewer: updated.reviewer,
+  };
+}
+
+export async function assignContainerReviewer(
+  kind: 'group' | 'subgroup',
+  teamId: string,
+  id: string,
+  reviewerId: string | null
+) {
+  let targetName = '';
+  let ownerAssigneeId: string | null = null;
+  let prevReviewerId: string | null = null;
+  let currentStatus: TaskStatus = TaskStatus.OPEN;
+
+  if (kind === 'group') {
+    const group = await prisma.taskGroup.findFirst({ where: { id, teamId } });
+    if (!group) throw new AppError('Группа не найдена', 404, 'GROUP_NOT_FOUND');
+    targetName = group.name;
+    ownerAssigneeId = group.assigneeId;
+    prevReviewerId = group.reviewerId;
+    currentStatus = group.status;
+  } else {
+    const subgroup = await prisma.taskSubgroup.findFirst({
+      where: { id, teamId },
+      include: { group: { select: { assigneeId: true } } },
+    });
+    if (!subgroup) throw new AppError('Подгруппа не найдена', 404, 'SUBGROUP_NOT_FOUND');
+    targetName = subgroup.name;
+    ownerAssigneeId = subgroup.assigneeId ?? subgroup.group.assigneeId;
+    prevReviewerId = subgroup.reviewerId;
+    currentStatus = subgroup.status;
+  }
+
+  if (currentStatus !== TaskStatus.IN_REVIEW) {
+    throw new AppError('Назначить ревьюера можно только для элемента на ревью', 400);
+  }
+
+  let validReviewerId: string | null = null;
+  if (reviewerId) {
+    if (reviewerId === ownerAssigneeId) {
+      throw new AppError(
+        'Исполнитель не может ревьюить собственный Pull Request — выберите другого участника',
+        400,
+        'SELF_REVIEW_FORBIDDEN'
+      );
+    }
+    const member = await prisma.member.findFirst({
+      where: { id: reviewerId, teamId, isActive: true },
+    });
+    if (!member) {
+      throw new AppError('Указанный ревьюер не найден в этой команде', 400);
+    }
+    validReviewerId = member.id;
+  }
+
+  if (kind === 'group') {
+    await prisma.taskGroup.update({
+      where: { id },
+      data: { reviewerId: validReviewerId },
+    });
+  } else {
+    await prisma.taskSubgroup.update({
+      where: { id },
+      data: { reviewerId: validReviewerId },
+    });
+  }
+
+  emitToTeam(teamId, 'team:updated', { teamId });
+
+  if (validReviewerId && validReviewerId !== prevReviewerId) {
+    const label = kind === 'group' ? 'группе' : 'подгруппе';
+    await createAndEmitNotification({
+      teamId,
+      type: NotificationType.REVIEW_ASSIGNED,
+      targetRole: 'MEMBER',
+      targetMemberId: validReviewerId,
+      senderName: 'Тимлид',
+      taskTitle: targetName,
+      message: `Вам назначено ревью Pull Request по ${label} «${targetName}»`,
+    });
+  }
+
+  return { success: true };
+}
+
+export async function approveContainerReview(
+  kind: 'group' | 'subgroup',
+  teamId: string,
+  id: string,
+  user: SessionPayload
+) {
+  let targetName = '';
+  let ownerAssigneeId: string | null = null;
+  let currentReviewerId: string | null = null;
+  let currentStatus: TaskStatus = TaskStatus.OPEN;
+
+  if (kind === 'group') {
+    const group = await prisma.taskGroup.findFirst({ where: { id, teamId } });
+    if (!group) throw new AppError('Группа не найдена', 404, 'GROUP_NOT_FOUND');
+    targetName = group.name;
+    ownerAssigneeId = group.assigneeId;
+    currentReviewerId = group.reviewerId;
+    currentStatus = group.status;
+  } else {
+    const subgroup = await prisma.taskSubgroup.findFirst({
+      where: { id, teamId },
+      include: { group: { select: { assigneeId: true } } },
+    });
+    if (!subgroup) throw new AppError('Подгруппа не найдена', 404, 'SUBGROUP_NOT_FOUND');
+    targetName = subgroup.name;
+    ownerAssigneeId = subgroup.assigneeId ?? subgroup.group.assigneeId;
+    currentReviewerId = subgroup.reviewerId;
+    currentStatus = subgroup.status;
+  }
+
+  if (currentStatus !== TaskStatus.IN_REVIEW) {
+    throw new AppError('Элемент не находится на ревью', 400);
+  }
+
+  if (user.role === 'MEMBER') {
+    if (user.memberId === ownerAssigneeId) {
+      throw new AppError('Нельзя одобрить собственный Pull Request', 403, 'SELF_APPROVE_FORBIDDEN');
+    }
+    if (currentReviewerId !== user.memberId) {
+      throw new AppError('Вы не назначены ревьюером', 403, 'FORBIDDEN');
+    }
+  }
+
+  if (kind === 'group') {
+    await prisma.taskGroup.update({
+      where: { id },
+      data: { status: TaskStatus.DONE, reviewedAt: new Date() },
+    });
+  } else {
+    await prisma.taskSubgroup.update({
+      where: { id },
+      data: { status: TaskStatus.DONE, reviewedAt: new Date() },
+    });
+  }
+
+  emitToTeam(teamId, 'team:updated', { teamId });
+
+  const approverName = user.role === 'LEAD' ? 'Тимлид' : (user.memberName ?? 'Ревьюер');
+  const label = kind === 'group' ? 'группы' : 'подгруппы';
+  if (ownerAssigneeId) {
+    await createAndEmitNotification({
+      teamId,
+      type: NotificationType.PR_APPROVED,
+      targetRole: 'MEMBER',
+      targetMemberId: ownerAssigneeId,
+      senderName: approverName,
+      taskTitle: targetName,
+      message: `${approverName} одобрил(а) PR ${label} «${targetName}» — отмечено выполненным`,
+    });
+  }
+
+  return { success: true };
+}
+
+export async function requestContainerChanges(
+  kind: 'group' | 'subgroup',
+  teamId: string,
+  id: string,
+  user: SessionPayload,
+  comment?: string
+) {
+  let targetName = '';
+  let ownerAssigneeId: string | null = null;
+  let currentReviewerId: string | null = null;
+  let currentStatus: TaskStatus = TaskStatus.OPEN;
+
+  if (kind === 'group') {
+    const group = await prisma.taskGroup.findFirst({ where: { id, teamId } });
+    if (!group) throw new AppError('Группа не найдена', 404, 'GROUP_NOT_FOUND');
+    targetName = group.name;
+    ownerAssigneeId = group.assigneeId;
+    currentReviewerId = group.reviewerId;
+    currentStatus = group.status;
+  } else {
+    const subgroup = await prisma.taskSubgroup.findFirst({
+      where: { id, teamId },
+      include: { group: { select: { assigneeId: true } } },
+    });
+    if (!subgroup) throw new AppError('Подгруппа не найдена', 404, 'SUBGROUP_NOT_FOUND');
+    targetName = subgroup.name;
+    ownerAssigneeId = subgroup.assigneeId ?? subgroup.group.assigneeId;
+    currentReviewerId = subgroup.reviewerId;
+    currentStatus = subgroup.status;
+  }
+
+  if (currentStatus !== TaskStatus.IN_REVIEW) {
+    throw new AppError('Элемент не находится на ревью', 400);
+  }
+
+  if (user.role === 'MEMBER') {
+    if (user.memberId === ownerAssigneeId) {
+      throw new AppError('Нельзя ревьюить собственный Pull Request', 403, 'SELF_REVIEW_FORBIDDEN');
+    }
+    if (currentReviewerId !== user.memberId) {
+      throw new AppError('Вы не назначены ревьюером', 403, 'FORBIDDEN');
+    }
+  }
+
+  if (kind === 'group') {
+    await prisma.taskGroup.update({
+      where: { id },
+      data: { status: TaskStatus.OPEN, reviewerId: null },
+    });
+  } else {
+    await prisma.taskSubgroup.update({
+      where: { id },
+      data: { status: TaskStatus.OPEN, reviewerId: null },
+    });
+  }
+
+  emitToTeam(teamId, 'team:updated', { teamId });
+
+  const reviewerName = user.role === 'LEAD' ? 'Тимлид' : (user.memberName ?? 'Ревьюер');
+  const label = kind === 'group' ? 'группы' : 'подгруппы';
+  const details = comment?.trim() ? `: ${comment.trim()}` : '';
+  if (ownerAssigneeId) {
+    await createAndEmitNotification({
+      teamId,
+      type: NotificationType.PR_CHANGES_REQUESTED,
+      targetRole: 'MEMBER',
+      targetMemberId: ownerAssigneeId,
+      senderName: reviewerName,
+      taskTitle: targetName,
+      message: `${reviewerName} вернул(а) PR ${label} «${targetName}» на доработку${details}`,
+    });
+  }
+
+  return { success: true };
 }

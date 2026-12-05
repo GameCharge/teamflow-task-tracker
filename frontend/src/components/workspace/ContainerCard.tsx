@@ -4,8 +4,10 @@ import {
   ChevronRight,
   User as UserIcon,
   GitPullRequest,
+  CheckCircle2,
   Layers,
 } from 'lucide-react';
+import type { TaskStatus } from '../../types';
 import { useI18n } from '../../context/LanguageContext';
 
 interface ContainerCardProps {
@@ -15,6 +17,7 @@ interface ContainerCardProps {
   shortDescription?: string;
   assigneeName?: string | null;
   requirePr?: boolean;
+  status?: TaskStatus;
   subgroupsCount?: number;
   totalTasks: number;
   doneTasks: number;
@@ -28,6 +31,7 @@ export function ContainerCard({
   shortDescription,
   assigneeName,
   requirePr,
+  status = 'OPEN',
   subgroupsCount,
   totalTasks,
   doneTasks,
@@ -35,7 +39,9 @@ export function ContainerCard({
 }: ContainerCardProps) {
   const { t } = useI18n();
   const progress = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
-  const isCompleted = totalTasks > 0 && doneTasks === totalTasks;
+  const allTasksDone = totalTasks > 0 && doneTasks === totalTasks;
+  const isCompleted = requirePr ? status === 'DONE' : allTasksDone;
+  const isInReview = status === 'IN_REVIEW';
 
   return (
     <article
@@ -43,7 +49,9 @@ export function ContainerCard({
       className={`group border rounded-xl p-4 flex flex-col justify-between gap-3 transition-all duration-150 cursor-pointer ${
         isCompleted
           ? 'border-gray-200 bg-gray-100/80 opacity-80 hover:opacity-95'
-          : 'border-gray-200 bg-white hover:border-[#2563EB]/40 hover:shadow-xs'
+          : isInReview
+            ? 'border-purple-300/80 bg-white hover:border-purple-400 hover:shadow-xs'
+            : 'border-gray-200 bg-white hover:border-[#2563EB]/40 hover:shadow-xs'
       }`}
     >
       <div className="space-y-2.5">
@@ -65,12 +73,22 @@ export function ContainerCard({
               {kind === 'group' ? t('groupBadge') : t('subgroupBadge')}
             </span>
 
-            {requirePr && (
+            {isInReview ? (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-purple-100 text-purple-800 border border-purple-300 text-[11px] font-medium">
+                <GitPullRequest className="w-3 h-3" />
+                {t('containerPrInReviewBadge')}
+              </span>
+            ) : requirePr && status === 'DONE' ? (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium">
+                <CheckCircle2 className="w-3 h-3" />
+                {t('containerPrApprovedBadge')}
+              </span>
+            ) : requirePr ? (
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200/80 text-[11px] font-medium">
                 <GitPullRequest className="w-3 h-3" />
                 PR
               </span>
-            )}
+            ) : null}
           </div>
 
           <span className="font-mono text-xs text-gray-500 shrink-0">

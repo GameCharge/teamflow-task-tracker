@@ -278,3 +278,15 @@ export const helpRequestSchema = z.object({
     .min(3, 'Опишите сложность подробнее (минимум 3 символа)')
     .max(1000, 'Сообщение не должно превышать 1000 символов'),
 });
+
+export const submitContainerPrSchema = z.object({
+  prUrl: z.string().trim().min(1, 'Укажите ссылку на Pull Request').max(2000),
+});
+
+export const assignContainerReviewerSchema = z.object({
+  reviewerId: z.string().nullable(),
+});
+
+export const requestContainerChangesSchema = z.object({
+  comment: z.string().trim().max(1000).optional(),
+});

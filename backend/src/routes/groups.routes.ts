@@ -6,9 +6,12 @@ import {
   type AuthenticatedRequest,
 } from '../middleware/auth';
 import {
+  assignContainerReviewerSchema,
   bulkImportSchema,
   createGroupSchema,
   createSubgroupSchema,
+  requestContainerChangesSchema,
+  submitContainerPrSchema,
   updateGroupSchema,
   updateSubgroupSchema,
 } from '../utils/validation';
@@ -163,6 +166,174 @@ router.post(
       const data = bulkImportSchema.parse(req.body);
       const result = await groupService.bulkImport(param(req.params.teamId), data);
       res.status(201).json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// === Group PR Review workflow ===
+
+router.post(
+  '/teams/:teamId/groups/:groupId/submit-pr',
+  authenticate,
+  enforceTeamParam,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const data = submitContainerPrSchema.parse(req.body);
+      const result = await groupService.submitContainerPr(
+        'group',
+        param(req.params.teamId),
+        param(req.params.groupId),
+        req.user!,
+        data.prUrl
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.patch(
+  '/teams/:teamId/groups/:groupId/reviewer',
+  authenticate,
+  enforceTeamParam,
+  requireTeamLead,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const data = assignContainerReviewerSchema.parse(req.body);
+      const result = await groupService.assignContainerReviewer(
+        'group',
+        param(req.params.teamId),
+        param(req.params.groupId),
+        data.reviewerId
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  '/teams/:teamId/groups/:groupId/approve-review',
+  authenticate,
+  enforceTeamParam,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const result = await groupService.approveContainerReview(
+        'group',
+        param(req.params.teamId),
+        param(req.params.groupId),
+        req.user!
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  '/teams/:teamId/groups/:groupId/request-changes',
+  authenticate,
+  enforceTeamParam,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const data = requestContainerChangesSchema.parse(req.body);
+      const result = await groupService.requestContainerChanges(
+        'group',
+        param(req.params.teamId),
+        param(req.params.groupId),
+        req.user!,
+        data.comment
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// === Subgroup PR Review workflow ===
+
+router.post(
+  '/teams/:teamId/subgroups/:subgroupId/submit-pr',
+  authenticate,
+  enforceTeamParam,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const data = submitContainerPrSchema.parse(req.body);
+      const result = await groupService.submitContainerPr(
+        'subgroup',
+        param(req.params.teamId),
+        param(req.params.subgroupId),
+        req.user!,
+        data.prUrl
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.patch(
+  '/teams/:teamId/subgroups/:subgroupId/reviewer',
+  authenticate,
+  enforceTeamParam,
+  requireTeamLead,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const data = assignContainerReviewerSchema.parse(req.body);
+      const result = await groupService.assignContainerReviewer(
+        'subgroup',
+        param(req.params.teamId),
+        param(req.params.subgroupId),
+        data.reviewerId
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  '/teams/:teamId/subgroups/:subgroupId/approve-review',
+  authenticate,
+  enforceTeamParam,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const result = await groupService.approveContainerReview(
+        'subgroup',
+        param(req.params.teamId),
+        param(req.params.subgroupId),
+        req.user!
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  '/teams/:teamId/subgroups/:subgroupId/request-changes',
+  authenticate,
+  enforceTeamParam,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const data = requestContainerChangesSchema.parse(req.body);
+      const result = await groupService.requestContainerChanges(
+        'subgroup',
+        param(req.params.teamId),
+        param(req.params.subgroupId),
+        req.user!,
+        data.comment
+      );
+      res.json(result);
     } catch (err) {
       next(err);
     }

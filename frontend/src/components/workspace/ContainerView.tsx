@@ -8,6 +8,10 @@ import {
   FileText,
   Plus,
   GitPullRequest,
+  CheckCircle2,
+  ExternalLink,
+  RotateCcw,
+  UserCheck,
   Eye,
   EyeOff,
   Inbox,
@@ -18,6 +22,7 @@ import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { ContainerCard } from './ContainerCard';
 import { TaskCard } from './TaskCard';
+import type { ContainerPrTarget } from './PrConfirmModal';
 import { useI18n } from '../../context/LanguageContext';
 
 interface ContainerViewProps {
@@ -27,6 +32,7 @@ interface ContainerViewProps {
   userRole: UserRole;
   currentMemberId: string | null;
   busyTaskId: string | null;
+  busyContainerId: string | null;
   onBackToAll: () => void;
   onBackToGroup: () => void;
   onOpenSubgroup: (subgroupId: string) => void;
@@ -36,6 +42,9 @@ interface ContainerViewProps {
   onComplete: (task: Task) => void;
   onAskHelp: (task: Task) => void;
   onCreateTaskInContainer: (groupId: string, subgroupId: string | null) => void;
+  onSubmitContainerPr: (target: ContainerPrTarget) => void;
+  onApproveContainerReview: (kind: 'group' | 'subgroup', id: string) => void;
+  onRequestContainerChanges: (kind: 'group' | 'subgroup', id: string, comment: string) => void;
 }
 
 export function ContainerView({
@@ -45,6 +54,7 @@ export function ContainerView({
   userRole,
   currentMemberId,
   busyTaskId,
+  busyContainerId,
   onBackToAll,
   onBackToGroup,
   onOpenSubgroup,
@@ -54,14 +64,34 @@ export function ContainerView({
   onComplete,
   onAskHelp,
   onCreateTaskInContainer,
+  onSubmitContainerPr,
+  onApproveContainerReview,
+  onRequestContainerChanges,
 }: ContainerViewProps) {
   const { t } = useI18n();
   const isLead = userRole === 'LEAD';
   const [specOpen, setSpecOpen] = useState(false);
   const [hideCompleted, setHideCompleted] = useState(false);
+  const [changesOpen, setChangesOpen] = useState(false);
+  const [changesComment, setChangesComment] = useState('');
 
   const activeContainer = subgroup ?? group;
   const isSubgroupLevel = Boolean(subgroup);
+  const containerKind: 'group' | 'subgroup' = isSubgroupLevel ? 'subgroup' : 'group';
+  const effectiveAssigneeId = subgroup ? (subgroup.assigneeId ?? group.assigneeId) : group.assigneeId;
+  const effectiveAssignedToLead = subgroup
+    ? subgroup.assignedToLead || (!subgroup.assigneeId && group.assignedToLead)
+    : group.assignedToLead;
+  const isOwner = Boolean(currentMemberId && effectiveAssigneeId === currentMemberId);
+  const isCommon = !effectiveAssigneeId && !effectiveAssignedToLead;
+  const canSubmitPr = isLead || isOwner || isCommon;
+  const canReviewContainer =
+    activeContainer.status === 'IN_REVIEW' &&
+    (isLead ||
+      (userRole === 'MEMBER' &&
+        activeContainer.reviewerId === currentMemberId &&
+        effectiveAssigneeId !== currentMemberId));
+  const isContainerBusy = busyContainerId === activeContainer.id;
 
   // Tasks belonging to current view
   const rawTasks = useMemo(() => {
@@ -171,12 +201,22 @@ export function ContainerView({
                 {isSubgroupLevel ? t('subgroupBadge') : t('groupBadge')}
               </span>
 
-              {activeContainer.requirePr && (
+              {activeContainer.status === 'IN_REVIEW' ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-purple-100 text-purple-800 border border-purple-300">
+                  <GitPullRequest className="w-3.5 h-3.5" />
+                  {t('containerPrInReviewBadge')}
+                </span>
+              ) : activeContainer.requirePr && activeContainer.status === 'DONE' ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {t('containerPrApprovedBadge')}
+                </span>
+              ) : activeContainer.requirePr ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-purple-50 text-purple-700 border border-purple-200">
                   <GitPullRequest className="w-3.5 h-3.5" />
                   {t('requirePrBadge')}
                 </span>
-              )}
+              ) : null}
 
               <span className="font-mono text-xs px-2 py-0.5 rounded-md bg-gray-100 text-gray-600">
                 {doneHere}/{totalHere}
@@ -192,9 +232,56 @@ export function ContainerView({
                 {activeContainer.shortDescription}
               </p>
             )}
+
+            {activeContainer.prUrl && (
+              <div className="pt-1 flex flex-wrap items-center gap-2">
+                <a
+                  href={activeContainer.prUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 text-[#1D4ED8] border border-blue-200/80 text-xs font-mono hover:bg-blue-100/80 transition-colors max-w-full"
+                >
+                  <GitPullRequest className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{activeContainer.prUrl}</span>
+                  <ExternalLink className="w-3 h-3 shrink-0 opacity-70" />
+                </a>
+                {activeContainer.reviewer && (
+                  <span className="inline-flex items-center gap-1 text-xs text-gray-600">
+                    <UserCheck className="w-3.5 h-3.5 text-purple-500" />
+                    {t('reviewerLabel')}: <strong>{activeContainer.reviewer.name}</strong>
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100 shrink-0">
+            {activeContainer.requirePr &&
+              activeContainer.status !== 'DONE' &&
+              canSubmitPr && (
+                <Button
+                  variant={
+                    activeContainer.status === 'OPEN' && totalHere > 0 && doneHere === totalHere
+                      ? 'success'
+                      : 'primary'
+                  }
+                  size="sm"
+                  loading={isContainerBusy}
+                  onClick={() =>
+                    onSubmitContainerPr({
+                      kind: containerKind,
+                      id: activeContainer.id,
+                      name: activeContainer.name,
+                      prUrl: activeContainer.prUrl,
+                      doneTasks: doneHere,
+                      totalTasks: totalHere,
+                    })
+                  }
+                >
+                  <GitPullRequest className="w-3.5 h-3.5" />
+                  {activeContainer.status === 'IN_REVIEW' ? t('updatePrBtn') : t('submitPrBtn')}
+                </Button>
+              )}
             {activeContainer.fullDescription && (
               <Button variant="secondary" size="sm" onClick={() => setSpecOpen(true)}>
                 <FileText className="w-3.5 h-3.5" />
@@ -203,7 +290,7 @@ export function ContainerView({
             )}
             {isLead && (
               <Button
-                variant="primary"
+                variant="secondary"
                 size="sm"
                 onClick={() => onCreateTaskInContainer(group.id, subgroup?.id ?? null)}
               >
@@ -213,6 +300,72 @@ export function ContainerView({
             )}
           </div>
         </div>
+
+        {/* Ready-to-submit hint when all inner tasks are done */}
+        {activeContainer.requirePr &&
+          activeContainer.status === 'OPEN' &&
+          totalHere > 0 &&
+          doneHere === totalHere &&
+          canSubmitPr && (
+            <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200/80 text-xs text-emerald-800">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                {t('containerPrReadyHint')}
+              </span>
+            </div>
+          )}
+
+        {/* Inline Review controls if this container is currently in review and user can review it */}
+        {canReviewContainer && (
+          <div className="pt-3 border-t border-purple-200/60 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="success"
+                size="sm"
+                loading={isContainerBusy}
+                onClick={() => onApproveContainerReview(containerKind, activeContainer.id)}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {t('approvePrBtn')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={isContainerBusy}
+                onClick={() => {
+                  setChangesOpen((v) => !v);
+                  setChangesComment('');
+                }}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                {t('requestChangesBtn')}
+              </Button>
+            </div>
+            {changesOpen && (
+              <div className="flex items-center gap-2 max-w-md">
+                <input
+                  type="text"
+                  value={changesComment}
+                  onChange={(e) => setChangesComment(e.target.value)}
+                  placeholder={t('changesCommentPlaceholder')}
+                  className="flex-1 h-8 px-2.5 rounded-md border border-gray-200 text-xs bg-white focus:border-[#2563EB] focus:outline-none"
+                />
+                <Button
+                  variant="danger"
+                  size="sm"
+                  loading={isContainerBusy}
+                  onClick={() => {
+                    onRequestContainerChanges(containerKind, activeContainer.id, changesComment);
+                    setChangesOpen(false);
+                    setChangesComment('');
+                  }}
+                >
+                  OK
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Subgroups grid (only at Group level) */}
@@ -228,23 +381,32 @@ export function ContainerView({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {group.subgroups.map((sg) => {
-              const st = subgroupStats.get(sg.id) ?? { total: 0, done: 0 };
-              return (
-                <ContainerCard
-                  key={sg.id}
-                  kind="subgroup"
-                  name={sg.name}
-                  color={group.color}
-                  shortDescription={sg.shortDescription}
-                  assigneeName={sg.assignee?.name ?? group.assignee?.name ?? null}
-                  requirePr={sg.requirePr}
-                  totalTasks={st.total}
-                  doneTasks={st.done}
-                  onOpen={() => onOpenSubgroup(sg.id)}
-                />
-              );
-            })}
+            {[...group.subgroups]
+              .sort((a, b) => {
+                const stA = subgroupStats.get(a.id) ?? { total: 0, done: 0 };
+                const stB = subgroupStats.get(b.id) ?? { total: 0, done: 0 };
+                const doneA = (a.requirePr ? a.status === 'DONE' : stA.total > 0 && stA.done === stA.total) ? 1 : 0;
+                const doneB = (b.requirePr ? b.status === 'DONE' : stB.total > 0 && stB.done === stB.total) ? 1 : 0;
+                return doneA - doneB;
+              })
+              .map((sg) => {
+                const st = subgroupStats.get(sg.id) ?? { total: 0, done: 0 };
+                return (
+                  <ContainerCard
+                    key={sg.id}
+                    kind="subgroup"
+                    name={sg.name}
+                    color={group.color}
+                    shortDescription={sg.shortDescription}
+                    assigneeName={sg.assignee?.name ?? group.assignee?.name ?? null}
+                    requirePr={sg.requirePr}
+                    status={sg.status}
+                    totalTasks={st.total}
+                    doneTasks={st.done}
+                    onOpen={() => onOpenSubgroup(sg.id)}
+                  />
+                );
+              })}
           </div>
         </section>
       )}

@@ -192,6 +192,51 @@ export const api = {
       method: 'DELETE',
     }),
 
+  submitContainerPr: (teamId: string, kind: 'group' | 'subgroup', id: string, prUrl: string) =>
+    request<{ id: string; status: TaskStatus; prUrl: string | null }>(
+      `/teams/${teamId}/${kind === 'group' ? 'groups' : 'subgroups'}/${id}/submit-pr`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ prUrl }),
+      }
+    ),
+
+  assignContainerReviewer: (
+    teamId: string,
+    kind: 'group' | 'subgroup',
+    id: string,
+    reviewerId: string | null
+  ) =>
+    request<{ success: boolean }>(
+      `/teams/${teamId}/${kind === 'group' ? 'groups' : 'subgroups'}/${id}/reviewer`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ reviewerId }),
+      }
+    ),
+
+  approveContainerReview: (teamId: string, kind: 'group' | 'subgroup', id: string) =>
+    request<{ success: boolean }>(
+      `/teams/${teamId}/${kind === 'group' ? 'groups' : 'subgroups'}/${id}/approve-review`,
+      {
+        method: 'POST',
+      }
+    ),
+
+  requestContainerChanges: (
+    teamId: string,
+    kind: 'group' | 'subgroup',
+    id: string,
+    comment?: string
+  ) =>
+    request<{ success: boolean }>(
+      `/teams/${teamId}/${kind === 'group' ? 'groups' : 'subgroups'}/${id}/request-changes`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ comment: comment ?? '' }),
+      }
+    ),
+
   bulkImport: (
     teamId: string,
     payload: {

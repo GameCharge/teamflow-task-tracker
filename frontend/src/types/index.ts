@@ -34,6 +34,11 @@ export interface TaskSubgroup {
   shortDescription: string;
   fullDescription: string;
   requirePr: boolean;
+  status: TaskStatus;
+  prUrl: string | null;
+  reviewerId: string | null;
+  reviewer: MemberSummary | null;
+  reviewedAt: string | null;
   assigneeId: string | null;
   assignedToLead: boolean;
   assignee: MemberSummary | null;
@@ -48,6 +53,11 @@ export interface TaskGroup {
   shortDescription: string;
   fullDescription: string;
   requirePr: boolean;
+  status: TaskStatus;
+  prUrl: string | null;
+  reviewerId: string | null;
+  reviewer: MemberSummary | null;
+  reviewedAt: string | null;
   color: string;
   assigneeId: string | null;
   assignedToLead: boolean;
@@ -55,6 +65,24 @@ export interface TaskGroup {
   tasksCount: number;
   createdAt: string;
   subgroups: TaskSubgroup[];
+}
+
+export interface ReviewContainerItem {
+  kind: 'group' | 'subgroup';
+  id: string;
+  groupId: string;
+  groupName: string;
+  groupColor: string;
+  name: string;
+  shortDescription: string;
+  status: TaskStatus;
+  prUrl: string | null;
+  assigneeId: string | null;
+  assignee: MemberSummary | null;
+  reviewerId: string | null;
+  reviewer: MemberSummary | null;
+  totalTasks: number;
+  doneTasks: number;
 }
 
 export interface Task {

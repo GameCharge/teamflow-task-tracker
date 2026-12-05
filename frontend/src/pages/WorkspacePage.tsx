@@ -15,13 +15,20 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useI18n } from '../context/LanguageContext';
 import { useTeamSocket } from '../hooks/useTeamSocket';
-import type { AppNotification, BugReport, BugReportStatus, Task, WorkspaceData } from '../types';
+import type {
+  AppNotification,
+  BugReport,
+  BugReportStatus,
+  ReviewContainerItem,
+  Task,
+  WorkspaceData,
+} from '../types';
 import { WorkspaceHeader } from '../components/workspace/WorkspaceHeader';
 import { TaskCard } from '../components/workspace/TaskCard';
 import { TaskDetailModal } from '../components/workspace/TaskDetailModal';
 import { TaskFormModal } from '../components/workspace/TaskFormModal';
 import { UnlockTaskModal } from '../components/workspace/UnlockTaskModal';
-import { PrConfirmModal } from '../components/workspace/PrConfirmModal';
+import { PrConfirmModal, type ContainerPrTarget } from '../components/workspace/PrConfirmModal';
 import { ManageMembersModal } from '../components/workspace/ManageMembersModal';
 import { ManageTagsModal } from '../components/workspace/ManageTagsModal';
 import { ManageGroupsModal } from '../components/workspace/ManageGroupsModal';
@@ -59,10 +66,12 @@ export function WorkspacePage() {
 
   // Active modals & action state
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [busyContainerId, setBusyContainerId] = useState<string | null>(null);
   const [busyBugId, setBusyBugId] = useState<string | null>(null);
   const [detailTask, setDetailTask] = useState<Task | null>(null);
   const [unlockTarget, setUnlockTarget] = useState<Task | null>(null);
   const [prTarget, setPrTarget] = useState<Task | null>(null);
+  const [containerPrTarget, setContainerPrTarget] = useState<ContainerPrTarget | null>(null);
   const [helpTarget, setHelpTarget] = useState<Task | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [bugFormOpen, setBugFormOpen] = useState(false);
@@ -310,6 +319,60 @@ export function WorkspacePage() {
     return inReview.filter((t) => t.reviewerId === user?.memberId);
   }, [tasks, isLead, user?.memberId]);
 
+  // Groups & Subgroups awaiting review
+  const reviewContainers = useMemo<ReviewContainerItem[]>(() => {
+    const items: ReviewContainerItem[] = [];
+    for (const g of workspace?.groups ?? []) {
+      if (g.status === 'IN_REVIEW') {
+        const st = groupTaskStats.get(g.id) ?? { total: 0, done: 0 };
+        items.push({
+          kind: 'group',
+          id: g.id,
+          groupId: g.id,
+          groupName: g.name,
+          groupColor: g.color,
+          name: g.name,
+          shortDescription: g.shortDescription,
+          status: g.status,
+          prUrl: g.prUrl,
+          assigneeId: g.assigneeId,
+          assignee: g.assignee,
+          reviewerId: g.reviewerId,
+          reviewer: g.reviewer,
+          totalTasks: st.total,
+          doneTasks: st.done,
+        });
+      }
+      for (const sg of g.subgroups) {
+        if (sg.status === 'IN_REVIEW') {
+          const sgTasks = tasks.filter((t) => t.subgroupId === sg.id);
+          const doneCount = sgTasks.filter((t) => t.status === 'DONE').length;
+          items.push({
+            kind: 'subgroup',
+            id: sg.id,
+            groupId: g.id,
+            groupName: g.name,
+            groupColor: g.color,
+            name: sg.name,
+            shortDescription: sg.shortDescription,
+            status: sg.status,
+            prUrl: sg.prUrl,
+            assigneeId: sg.assigneeId ?? g.assigneeId,
+            assignee: sg.assignee ?? g.assignee,
+            reviewerId: sg.reviewerId,
+            reviewer: sg.reviewer,
+            totalTasks: sgTasks.length,
+            doneTasks: doneCount,
+          });
+        }
+      }
+    }
+    if (isLead) return items;
+    return items.filter((item) => item.reviewerId === user?.memberId);
+  }, [workspace?.groups, groupTaskStats, tasks, isLead, user?.memberId]);
+
+  const totalReviewCount = reviewTasks.length + reviewContainers.length;
+
   const rawAssignedTasks = useMemo(() => {
     const withAssignee = tasks.filter((t) => !t.groupId && t.assigneeId !== null);
     if (isLead) {
@@ -533,6 +596,72 @@ export function WorkspacePage() {
     }
   };
 
+  const handleSubmitContainerPr = async (target: ContainerPrTarget, prUrl: string) => {
+    if (!teamId) return;
+    setBusyContainerId(target.id);
+    try {
+      await api.submitContainerPr(teamId, target.kind, target.id, prUrl);
+      await refreshWorkspaceMeta();
+      setContainerPrTarget(null);
+      showToast(t('prSubmittedToast'), 'success');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Error', 'error');
+      throw err;
+    } finally {
+      setBusyContainerId(null);
+    }
+  };
+
+  const handleAssignContainerReviewer = async (
+    kind: 'group' | 'subgroup',
+    id: string,
+    reviewerId: string | null
+  ) => {
+    if (!teamId) return;
+    setBusyContainerId(id);
+    try {
+      await api.assignContainerReviewer(teamId, kind, id, reviewerId);
+      await refreshWorkspaceMeta();
+      showToast(t('reviewerAssignedToast'), 'success');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Error', 'error');
+    } finally {
+      setBusyContainerId(null);
+    }
+  };
+
+  const handleApproveContainerReview = async (kind: 'group' | 'subgroup', id: string) => {
+    if (!teamId) return;
+    setBusyContainerId(id);
+    try {
+      await api.approveContainerReview(teamId, kind, id);
+      await refreshWorkspaceMeta();
+      showToast(t('prApprovedToast'), 'success');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Error', 'error');
+    } finally {
+      setBusyContainerId(null);
+    }
+  };
+
+  const handleRequestContainerChanges = async (
+    kind: 'group' | 'subgroup',
+    id: string,
+    comment: string
+  ) => {
+    if (!teamId) return;
+    setBusyContainerId(id);
+    try {
+      await api.requestContainerChanges(teamId, kind, id, comment);
+      await refreshWorkspaceMeta();
+      showToast(t('prChangesToast'), 'info');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Error', 'error');
+    } finally {
+      setBusyContainerId(null);
+    }
+  };
+
   if (!user) return null;
 
   return (
@@ -603,9 +732,9 @@ export function WorkspacePage() {
           >
             <GitPullRequest className="w-4 h-4" />
             <span>{t('tabReview')}</span>
-            {reviewTasks.length > 0 && (
+            {totalReviewCount > 0 && (
               <span className="font-mono text-[11px] px-1.5 py-0.2 rounded-full bg-purple-100 text-purple-700">
-                {reviewTasks.length}
+                {totalReviewCount}
               </span>
             )}
           </button>
@@ -652,14 +781,24 @@ export function WorkspacePage() {
         ) : activeTab === 'review' ? (
           <ReviewSection
             tasks={reviewTasks}
+            containers={reviewContainers}
             userRole={user.role}
             currentMemberId={user.memberId}
             members={workspace?.members ?? []}
             busyTaskId={busyTaskId}
+            busyContainerId={busyContainerId}
             onOpenTask={handleOpenTask}
+            onOpenContainer={(item) => {
+              setActiveTab('tasks');
+              setOpenedGroupId(item.groupId);
+              setOpenedSubgroupId(item.kind === 'subgroup' ? item.id : null);
+            }}
             onAssignReviewer={handleAssignReviewer}
             onApproveReview={handleApproveReview}
             onRequestChanges={handleRequestChanges}
+            onAssignContainerReviewer={handleAssignContainerReviewer}
+            onApproveContainerReview={handleApproveContainerReview}
+            onRequestContainerChanges={handleRequestContainerChanges}
           />
         ) : activeTab === 'bugs' ? (
           <BugReportsSection
@@ -678,6 +817,7 @@ export function WorkspacePage() {
             userRole={user.role}
             currentMemberId={user.memberId}
             busyTaskId={busyTaskId}
+            busyContainerId={busyContainerId}
             onBackToAll={() => {
               setOpenedGroupId(null);
               setOpenedSubgroupId(null);
@@ -695,11 +835,14 @@ export function WorkspacePage() {
               setQuickSubgroupId(sgid);
               setFormOpen(true);
             }}
+            onSubmitContainerPr={setContainerPrTarget}
+            onApproveContainerReview={handleApproveContainerReview}
+            onRequestContainerChanges={handleRequestContainerChanges}
           />
         ) : (
           <div className="space-y-8">
-            {/* Highlighted block for Member: tasks assigned to them for PR review */}
-            {!isLead && reviewTasks.length > 0 && (
+            {/* Highlighted block for Member: tasks & groups/subgroups assigned to them for PR review */}
+            {!isLead && totalReviewCount > 0 && (
               <section
                 aria-labelledby="member-review-heading"
                 className="p-4 rounded-2xl bg-purple-50/50 border border-purple-200/80 space-y-3"
@@ -715,7 +858,7 @@ export function WorkspacePage() {
                         {t('awaitingYourReview')}
                       </h2>
                       <span className="font-mono text-xs px-2 py-0.5 rounded-full bg-purple-200/70 text-purple-800">
-                        {reviewTasks.length}
+                        {totalReviewCount}
                       </span>
                     </div>
                     <p className="text-xs text-purple-700/80 mt-0.5">
@@ -725,6 +868,24 @@ export function WorkspacePage() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {reviewContainers.map((item) => (
+                    <ContainerCard
+                      key={`${item.kind}:${item.id}`}
+                      kind={item.kind}
+                      name={item.name}
+                      color={item.groupColor}
+                      shortDescription={item.shortDescription}
+                      assigneeName={item.assignee?.name ?? null}
+                      requirePr={true}
+                      status={item.status}
+                      totalTasks={item.totalTasks}
+                      doneTasks={item.doneTasks}
+                      onOpen={() => {
+                        setOpenedGroupId(item.groupId);
+                        setOpenedSubgroupId(item.kind === 'subgroup' ? item.id : null);
+                      }}
+                    />
+                  ))}
                   {reviewTasks.map((task) => (
                     <TaskCard
                       key={task.id}
@@ -785,6 +946,7 @@ export function WorkspacePage() {
                         shortDescription={group.shortDescription}
                         assigneeName={null}
                         requirePr={group.requirePr}
+                        status={group.status}
                         subgroupsCount={group.subgroups.length}
                         totalTasks={st.total}
                         doneTasks={st.done}
@@ -883,6 +1045,7 @@ export function WorkspacePage() {
                         shortDescription={group.shortDescription}
                         assigneeName={group.assignee?.name ?? null}
                         requirePr={group.requirePr}
+                        status={group.status}
                         subgroupsCount={group.subgroups.length}
                         totalTasks={st.total}
                         doneTasks={st.done}
@@ -998,9 +1161,17 @@ export function WorkspacePage() {
 
       <PrConfirmModal
         task={prTarget}
-        loading={Boolean(prTarget && busyTaskId === prTarget.id)}
-        onClose={() => setPrTarget(null)}
-        onConfirm={executeCompleteTask}
+        containerTarget={containerPrTarget}
+        loading={Boolean(
+          (prTarget && busyTaskId === prTarget.id) ||
+            (containerPrTarget && busyContainerId === containerPrTarget.id)
+        )}
+        onClose={() => {
+          setPrTarget(null);
+          setContainerPrTarget(null);
+        }}
+        onConfirmTask={executeCompleteTask}
+        onConfirmContainer={handleSubmitContainerPr}
       />
 
       <HelpRequestModal task={helpTarget} onClose={() => setHelpTarget(null)} />
