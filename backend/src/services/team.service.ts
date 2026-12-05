@@ -3,7 +3,7 @@ import { hashPassword, verifyMasterPassword, verifyPassword } from '../lib/crypt
 import { signSessionToken } from '../lib/jwt';
 import { env } from '../config/env';
 import { AppError } from '../middleware/auth';
-import { emitToTeam } from '../lib/socket';
+import { emitToTeam, getTeamOnlineStatus } from '../lib/socket';
 import { listTeamGroups } from './group.service';
 
 export const DEFAULT_TAGS = [
@@ -216,12 +216,14 @@ export async function getTeamWorkspace(teamId: string) {
         name: true,
         announcement: true,
         announcementUpdatedAt: true,
+        leadLastSeenAt: true,
         members: {
           where: { isActive: true },
           orderBy: { createdAt: 'asc' },
           select: {
             id: true,
             name: true,
+            lastSeenAt: true,
             _count: {
               select: {
                 tasks: {
@@ -258,6 +260,8 @@ export async function getTeamWorkspace(teamId: string) {
     throw new AppError('Команда не найдена', 404, 'TEAM_NOT_FOUND');
   }
 
+  const { leadOnline, onlineMemberIds } = getTeamOnlineStatus(teamId);
+
   return {
     id: team.id,
     name: team.name,
@@ -265,11 +269,15 @@ export async function getTeamWorkspace(teamId: string) {
     announcementUpdatedAt: team.announcementUpdatedAt
       ? team.announcementUpdatedAt.toISOString()
       : null,
+    leadOnline,
+    leadLastSeenAt: team.leadLastSeenAt ? team.leadLastSeenAt.toISOString() : null,
     leadInProgressCount,
     members: team.members.map((m) => ({
       id: m.id,
       name: m.name,
       inProgressCount: m._count.tasks,
+      isOnline: onlineMemberIds.has(m.id),
+      lastSeenAt: m.lastSeenAt ? m.lastSeenAt.toISOString() : null,
     })),
     tags: team.tags,
     groups,

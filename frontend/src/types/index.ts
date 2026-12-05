@@ -9,6 +9,8 @@ export interface MemberSummary {
 
 export interface WorkspaceMember extends MemberSummary {
   inProgressCount: number;
+  isOnline: boolean;
+  lastSeenAt: string | null;
 }
 
 export interface TeamSummary {
@@ -128,10 +130,18 @@ export interface WorkspaceData {
   name: string;
   announcement: string | null;
   announcementUpdatedAt: string | null;
+  leadOnline: boolean;
+  leadLastSeenAt: string | null;
   leadInProgressCount: number;
   members: WorkspaceMember[];
   tags: Tag[];
   groups: TaskGroup[];
+}
+
+export interface PresenceUpdatePayload {
+  onlineKeys: string[];
+  updatedKey: string;
+  lastSeenAt: string;
 }
 
 export type NotificationType =

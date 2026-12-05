@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import type { AppNotification, BugReport, Task } from '../types';
+import type { AppNotification, BugReport, PresenceUpdatePayload, Task } from '../types';
 
 interface UseTeamSocketOptions {
   token: string | null;
@@ -9,6 +9,7 @@ interface UseTeamSocketOptions {
   onTaskUpdated: (task: Task) => void;
   onTaskDeleted: (payload: { id: string }) => void;
   onTeamUpdated: () => void;
+  onPresenceUpdated: (payload: PresenceUpdatePayload) => void;
   onNotification: (notification: AppNotification) => void;
   onBugCreated: (bug: BugReport) => void;
   onBugUpdated: (bug: BugReport) => void;
@@ -22,6 +23,7 @@ export function useTeamSocket({
   onTaskUpdated,
   onTaskDeleted,
   onTeamUpdated,
+  onPresenceUpdated,
   onNotification,
   onBugCreated,
   onBugUpdated,
@@ -43,6 +45,7 @@ export function useTeamSocket({
     socket.on('task:updated', onTaskUpdated);
     socket.on('task:deleted', onTaskDeleted);
     socket.on('team:updated', onTeamUpdated);
+    socket.on('presence:updated', onPresenceUpdated);
     socket.on('notification:new', onNotification);
     socket.on('bug:created', onBugCreated);
     socket.on('bug:updated', onBugUpdated);
@@ -59,6 +62,7 @@ export function useTeamSocket({
     onTaskUpdated,
     onTaskDeleted,
     onTeamUpdated,
+    onPresenceUpdated,
     onNotification,
     onBugCreated,
     onBugUpdated,

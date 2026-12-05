@@ -19,6 +19,7 @@ import type {
   AppNotification,
   BugReport,
   BugReportStatus,
+  PresenceUpdatePayload,
   ReviewContainerItem,
   Task,
   WorkspaceData,
@@ -252,6 +253,24 @@ export function WorkspacePage() {
     [user, showToast]
   );
 
+  const handleSocketPresenceUpdated = useCallback((payload: PresenceUpdatePayload) => {
+    const onlineSet = new Set(payload.onlineKeys);
+    setWorkspace((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        leadOnline: onlineSet.has('__LEAD__'),
+        leadLastSeenAt:
+          payload.updatedKey === '__LEAD__' ? payload.lastSeenAt : prev.leadLastSeenAt,
+        members: prev.members.map((m) => ({
+          ...m,
+          isOnline: onlineSet.has(m.id),
+          lastSeenAt: payload.updatedKey === m.id ? payload.lastSeenAt : m.lastSeenAt,
+        })),
+      };
+    });
+  }, []);
+
   const { connected } = useTeamSocket({
     token,
     teamId: teamId || null,
@@ -259,6 +278,7 @@ export function WorkspacePage() {
     onTaskUpdated: handleSocketTaskUpdated,
     onTaskDeleted: handleSocketTaskDeleted,
     onTeamUpdated: refreshWorkspaceMeta,
+    onPresenceUpdated: handleSocketPresenceUpdated,
     onNotification: handleSocketNotification,
     onBugCreated: handleSocketBugCreated,
     onBugUpdated: handleSocketBugUpdated,
@@ -673,6 +693,8 @@ export function WorkspacePage() {
         user={user}
         sessions={sessions}
         members={workspace?.members ?? []}
+        leadOnline={workspace?.leadOnline ?? false}
+        leadLastSeenAt={workspace?.leadLastSeenAt ?? null}
         leadInProgressCount={workspace?.leadInProgressCount ?? 0}
         selectedMemberId={selectedMemberId}
         notifications={notifications}
@@ -1184,6 +1206,10 @@ export function WorkspacePage() {
       <ManageMembersModal
         open={membersModalOpen}
         teamId={teamId}
+        isLead={isLead}
+        leadOnline={workspace?.leadOnline ?? false}
+        leadLastSeenAt={workspace?.leadLastSeenAt ?? null}
+        leadInProgressCount={workspace?.leadInProgressCount ?? 0}
         members={workspace?.members ?? []}
         onClose={() => setMembersModalOpen(false)}
         onUpdated={() => {

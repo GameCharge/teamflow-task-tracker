@@ -38,6 +38,7 @@ model Team {
   memberPasswordHash    String
   announcement          String?
   announcementUpdatedAt DateTime?
+  leadLastSeenAt        DateTime?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
@@ -57,8 +58,9 @@ model Member {
   teamId       String
   name         String
   passwordHash String?
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
+  isActive     Boolean   @default(true)
+  lastSeenAt   DateTime?
+  createdAt    DateTime  @default(now())
 
   team              Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
   tasks             Task[]         @relation("TaskAssignee")

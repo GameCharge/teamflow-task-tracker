@@ -21,12 +21,15 @@ import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { ThemeSwitcher } from '../ui/ThemeSwitcher';
 import { NotificationsDropdown } from './NotificationsDropdown';
 import { useI18n } from '../../context/LanguageContext';
+import { formatLastSeen } from '../../utils/date';
 
 interface WorkspaceHeaderProps {
   teamName: string;
   user: AuthUser;
   sessions: StoredSession[];
   members: WorkspaceMember[];
+  leadOnline: boolean;
+  leadLastSeenAt: string | null;
   leadInProgressCount: number;
   selectedMemberId: string;
   notifications: AppNotification[];
@@ -52,6 +55,8 @@ export function WorkspaceHeader({
   user,
   sessions,
   members,
+  leadOnline,
+  leadLastSeenAt,
   leadInProgressCount,
   selectedMemberId,
   notifications,
@@ -71,7 +76,7 @@ export function WorkspaceHeader({
   onEnableBrowserNotifications,
   socketConnected,
 }: WorkspaceHeaderProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const isLead = user.role === 'LEAD';
   const [teamMenuOpen, setTeamMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -357,8 +362,15 @@ export function WorkspaceHeader({
 
         {/* Members bar & Lead filter */}
         <div className="py-2 border-t border-gray-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          <span className="text-xs text-gray-500 mr-1 shrink-0">{t('teamLabel')}</span>
-          {isLead && (
+          <button
+            type="button"
+            onClick={onManageMembers}
+            className="text-xs text-gray-500 hover:text-[#2563EB] mr-1 shrink-0 transition-colors cursor-pointer"
+            title={t('manageMembersTitle')}
+          >
+            {t('teamLabel')}
+          </button>
+          {isLead ? (
             <>
               <button
                 type="button"
@@ -376,12 +388,18 @@ export function WorkspaceHeader({
                 onClick={() =>
                   onSelectMemberFilter(selectedMemberId === '__LEAD__' ? '' : '__LEAD__')
                 }
+                title={formatLastSeen(leadLastSeenAt, leadOnline, lang)}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors border shrink-0 ${
                   selectedMemberId === '__LEAD__'
                     ? 'bg-[#EFF6FF] text-[#2563EB] border-[#2563EB]/30'
                     : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
                 }`}
               >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    leadOnline ? 'bg-emerald-500' : 'bg-gray-300'
+                  }`}
+                />
                 <span>{t('teamLead')}</span>
                 <span
                   className={`font-mono text-[11px] px-1.5 py-0.2 rounded ${
@@ -394,12 +412,32 @@ export function WorkspaceHeader({
                 </span>
               </button>
             </>
+          ) : (
+            <button
+              type="button"
+              onClick={onManageMembers}
+              title={formatLastSeen(leadLastSeenAt, leadOnline, lang)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border shrink-0 bg-gray-50 text-gray-700 border-gray-200/80 hover:bg-gray-100 transition-colors"
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                  leadOnline ? 'bg-emerald-500' : 'bg-gray-300'
+                }`}
+              />
+              <span>{t('teamLead')}</span>
+            </button>
           )}
           {members.map((member) => {
             const isCurrentUser = !isLead && user.memberId === member.id;
             const isSelected = isLead && selectedMemberId === member.id;
+            const presenceTitle = formatLastSeen(member.lastSeenAt, member.isOnline, lang);
             const content = (
               <>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    member.isOnline ? 'bg-emerald-500' : 'bg-gray-300'
+                  }`}
+                />
                 <span>{member.name}</span>
                 <span
                   className={`font-mono text-[11px] px-1.5 py-0.2 rounded ${
@@ -420,6 +458,7 @@ export function WorkspaceHeader({
                   key={member.id}
                   type="button"
                   onClick={() => onSelectMemberFilter(isSelected ? '' : member.id)}
+                  title={presenceTitle}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors border shrink-0 ${
                     isSelected
                       ? 'bg-[#EFF6FF] text-[#2563EB] border-[#2563EB]/30'
@@ -432,16 +471,19 @@ export function WorkspaceHeader({
             }
 
             return (
-              <span
+              <button
                 key={member.id}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border shrink-0 ${
+                type="button"
+                onClick={onManageMembers}
+                title={presenceTitle}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border shrink-0 transition-colors ${
                   isCurrentUser
                     ? 'bg-[#EFF6FF] text-[#2563EB] border-[#2563EB]/30'
-                    : 'bg-gray-50 text-gray-700 border-gray-200/80'
+                    : 'bg-gray-50 text-gray-700 border-gray-200/80 hover:bg-gray-100'
                 }`}
               >
                 {content}
-              </span>
+              </button>
             );
           })}
         </div>

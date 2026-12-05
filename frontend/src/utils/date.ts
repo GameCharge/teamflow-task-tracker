@@ -69,3 +69,56 @@ export function pluralizeTasks(count: number): string {
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} задачи`;
   return `${count} задач`;
 }
+
+export function formatLastSeen(
+  lastSeenAt: string | null,
+  isOnline: boolean,
+  lang: 'ru' | 'en' = 'ru'
+): string {
+  if (isOnline) {
+    return lang === 'ru' ? 'В сети' : 'Online';
+  }
+  if (!lastSeenAt) {
+    return lang === 'ru' ? 'Не заходил(а)' : 'Never seen';
+  }
+  const date = new Date(lastSeenAt);
+  if (Number.isNaN(date.getTime())) {
+    return lang === 'ru' ? 'Офлайн' : 'Offline';
+  }
+
+  const diffMs = Date.now() - date.getTime();
+  const diffMin = Math.floor(diffMs / 60000);
+
+  if (diffMin < 1) {
+    return lang === 'ru' ? 'Был(а) только что' : 'Last seen just now';
+  }
+  if (diffMin < 60) {
+    return lang === 'ru' ? `Был(а) ${diffMin} мин. назад` : `Last seen ${diffMin}m ago`;
+  }
+
+  const timeStr = new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+
+  const now = new Date();
+  const todayStr = toDateInputValue(now);
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const yesterdayStr = toDateInputValue(yesterday);
+  const targetStr = toDateInputValue(date);
+
+  if (targetStr === todayStr) {
+    return lang === 'ru' ? `Был(а) сегодня в ${timeStr}` : `Last seen today at ${timeStr}`;
+  }
+  if (targetStr === yesterdayStr) {
+    return lang === 'ru' ? `Был(а) вчера в ${timeStr}` : `Last seen yesterday at ${timeStr}`;
+  }
+
+  const dayStr = new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-US', {
+    day: 'numeric',
+    month: 'short',
+  }).format(date);
+
+  return lang === 'ru' ? `Был(а) ${dayStr} в ${timeStr}` : `Last seen ${dayStr} at ${timeStr}`;
+}
