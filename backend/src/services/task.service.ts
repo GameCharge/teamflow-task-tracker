@@ -85,6 +85,7 @@ function serializeTask(
     reviewerId: task.reviewerId,
     reviewer: task.reviewer ? { id: task.reviewer.id, name: task.reviewer.name } : null,
     reviewedAt: task.reviewedAt ? task.reviewedAt.toISOString() : null,
+    reviewComment: task.reviewComment,
     groupId: task.groupId,
     group: task.group ? { id: task.group.id, name: task.group.name, color: task.group.color } : null,
     subgroupId: task.subgroupId,
@@ -555,6 +556,9 @@ export async function updateTaskStatus(
     data: {
       status: nextStatus,
       prUrl: finalPrUrl,
+      ...(nextStatus === TaskStatus.IN_REVIEW || nextStatus === TaskStatus.DONE
+        ? { reviewComment: null }
+        : {}),
     },
     include: taskInclude,
   });
@@ -680,6 +684,7 @@ export async function approveReview(taskId: string, user: SessionPayload) {
     data: {
       status: TaskStatus.DONE,
       reviewedAt: new Date(),
+      reviewComment: null,
     },
     include: taskInclude,
   });
@@ -725,10 +730,13 @@ export async function requestReviewChanges(
     throw new AppError('Вернуть PR на доработку может только назначенный ревьюер или тимлид', 403);
   }
 
+  const cleanedComment = comment?.trim() || null;
+
   const updated = await prisma.task.update({
     where: { id: taskId },
     data: {
       status: TaskStatus.IN_PROGRESS,
+      reviewComment: cleanedComment,
     },
     include: taskInclude,
   });

@@ -307,6 +307,7 @@ export const translations = {
     containerPrReadyHint: 'Все задачи выполнены — можно отправлять PR на ревью!',
     containerPrApprovedBadge: 'PR одобрен',
     containerPrInReviewBadge: 'PR на ревью',
+    reviewCommentLabel: 'Комментарий ревьюера (доработка)',
 
     // MCP Integration
     mcpBtn: 'MCP',
@@ -630,6 +631,7 @@ export const translations = {
     containerPrReadyHint: 'All tasks are done — ready to submit PR for review!',
     containerPrApprovedBadge: 'PR approved',
     containerPrInReviewBadge: 'PR in review',
+    reviewCommentLabel: 'Reviewer feedback (changes requested)',
 
     // MCP Integration
     mcpBtn: 'MCP',

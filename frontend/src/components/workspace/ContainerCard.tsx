@@ -6,6 +6,7 @@ import {
   GitPullRequest,
   CheckCircle2,
   Layers,
+  MessageSquareWarning,
 } from 'lucide-react';
 import type { TaskStatus } from '../../types';
 import { useI18n } from '../../context/LanguageContext';
@@ -18,6 +19,7 @@ interface ContainerCardProps {
   assigneeName?: string | null;
   requirePr?: boolean;
   status?: TaskStatus;
+  reviewComment?: string | null;
   subgroupsCount?: number;
   totalTasks: number;
   doneTasks: number;
@@ -32,6 +34,7 @@ export function ContainerCard({
   assigneeName,
   requirePr,
   status = 'OPEN',
+  reviewComment,
   subgroupsCount,
   totalTasks,
   doneTasks,
@@ -104,6 +107,15 @@ export function ContainerCard({
             <p className="text-xs text-gray-500 mt-1 line-clamp-2 leading-relaxed">
               {shortDescription}
             </p>
+          )}
+          {reviewComment && !isCompleted && (
+            <div className="mt-2 flex items-start gap-1.5 p-2 rounded-lg bg-amber-50 border border-amber-200/80 text-[11px] text-amber-900">
+              <MessageSquareWarning className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <span className="font-semibold block">{t('reviewCommentLabel')}:</span>
+                <span className="line-clamp-2 break-words">{reviewComment}</span>
+              </div>
+            </div>
           )}
         </div>
 

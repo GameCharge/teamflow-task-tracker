@@ -16,6 +16,7 @@ import {
   EyeOff,
   Inbox,
   ChevronRight,
+  MessageSquareWarning,
 } from 'lucide-react';
 import type { Task, TaskGroup, TaskSubgroup, UserRole } from '../../types';
 import { Button } from '../ui/Button';
@@ -301,6 +302,19 @@ export function ContainerView({
           </div>
         </div>
 
+        {/* Reviewer changes-requested comment banner */}
+        {activeContainer.reviewComment && activeContainer.status !== 'DONE' && (
+          <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
+            <MessageSquareWarning className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div className="min-w-0 space-y-0.5">
+              <p className="font-semibold text-amber-900">{t('reviewCommentLabel')}</p>
+              <p className="whitespace-pre-wrap break-words leading-relaxed">
+                {activeContainer.reviewComment}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Ready-to-submit hint when all inner tasks are done */}
         {activeContainer.requirePr &&
           activeContainer.status === 'OPEN' &&
@@ -401,6 +415,7 @@ export function ContainerView({
                     assigneeName={sg.assignee?.name ?? group.assignee?.name ?? null}
                     requirePr={sg.requirePr}
                     status={sg.status}
+                    reviewComment={sg.reviewComment}
                     totalTasks={st.total}
                     doneTasks={st.done}
                     onOpen={() => onOpenSubgroup(sg.id)}

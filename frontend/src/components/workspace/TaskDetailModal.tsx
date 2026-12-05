@@ -145,6 +145,19 @@ export function TaskDetailModal({
           )}
         </div>
 
+        {/* Reviewer changes-requested comment banner */}
+        {task.reviewComment && !isDone && (
+          <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
+            <MessageSquareWarning className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div className="min-w-0 space-y-0.5">
+              <p className="font-semibold text-amber-900">{t('reviewCommentLabel')}</p>
+              <p className="whitespace-pre-wrap break-words leading-relaxed">
+                {task.reviewComment}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Metadata grid */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-lg bg-gray-50/80 border border-gray-200/80 text-xs">
           <div className="flex items-center gap-2">

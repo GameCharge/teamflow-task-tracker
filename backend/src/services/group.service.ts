@@ -73,6 +73,7 @@ export async function listTeamGroups(teamId: string) {
     reviewerId: g.reviewerId,
     reviewer: g.reviewer ? { id: g.reviewer.id, name: g.reviewer.name } : null,
     reviewedAt: g.reviewedAt ? g.reviewedAt.toISOString() : null,
+    reviewComment: g.reviewComment,
     color: g.color,
     ...serializeAssignee(g.assignedToLead, g.assignee),
     tasksCount: g._count.tasks,
@@ -90,6 +91,7 @@ export async function listTeamGroups(teamId: string) {
       reviewerId: sg.reviewerId,
       reviewer: sg.reviewer ? { id: sg.reviewer.id, name: sg.reviewer.name } : null,
       reviewedAt: sg.reviewedAt ? sg.reviewedAt.toISOString() : null,
+      reviewComment: sg.reviewComment,
       ...serializeAssignee(sg.assignedToLead, sg.assignee),
       tasksCount: sg._count.tasks,
       createdAt: sg.createdAt.toISOString(),
@@ -500,6 +502,7 @@ export async function submitContainerPr(
       data: {
         prUrl: trimmedUrl,
         status: TaskStatus.IN_REVIEW,
+        reviewComment: null,
       },
       include: {
         assignee: { select: { id: true, name: true } },
@@ -549,6 +552,7 @@ export async function submitContainerPr(
     data: {
       prUrl: trimmedUrl,
       status: TaskStatus.IN_REVIEW,
+      reviewComment: null,
     },
     include: {
       assignee: { select: { id: true, name: true } },
@@ -705,12 +709,12 @@ export async function approveContainerReview(
   if (kind === 'group') {
     await prisma.taskGroup.update({
       where: { id },
-      data: { status: TaskStatus.DONE, reviewedAt: new Date() },
+      data: { status: TaskStatus.DONE, reviewedAt: new Date(), reviewComment: null },
     });
   } else {
     await prisma.taskSubgroup.update({
       where: { id },
-      data: { status: TaskStatus.DONE, reviewedAt: new Date() },
+      data: { status: TaskStatus.DONE, reviewedAt: new Date(), reviewComment: null },
     });
   }
 
@@ -777,15 +781,17 @@ export async function requestContainerChanges(
     }
   }
 
+  const cleanedComment = comment?.trim() || null;
+
   if (kind === 'group') {
     await prisma.taskGroup.update({
       where: { id },
-      data: { status: TaskStatus.OPEN, reviewerId: null },
+      data: { status: TaskStatus.OPEN, reviewerId: null, reviewComment: cleanedComment },
     });
   } else {
     await prisma.taskSubgroup.update({
       where: { id },
-      data: { status: TaskStatus.OPEN, reviewerId: null },
+      data: { status: TaskStatus.OPEN, reviewerId: null, reviewComment: cleanedComment },
     });
   }
 

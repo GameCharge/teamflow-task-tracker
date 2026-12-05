@@ -950,6 +950,7 @@ export function WorkspacePage() {
                         assigneeName={null}
                         requirePr={group.requirePr}
                         status={group.status}
+                        reviewComment={group.reviewComment}
                         subgroupsCount={group.subgroups.length}
                         totalTasks={st.total}
                         doneTasks={st.done}
@@ -1049,6 +1050,7 @@ export function WorkspacePage() {
                         assigneeName={group.assignee?.name ?? null}
                         requirePr={group.requirePr}
                         status={group.status}
+                        reviewComment={group.reviewComment}
                         subgroupsCount={group.subgroups.length}
                         totalTasks={st.total}
                         doneTasks={st.done}
