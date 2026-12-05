@@ -159,9 +159,50 @@ export const updateSubgroupSchema = z.object({
     .string()
     .trim()
     .min(1, 'Введите название подгруппы')
-    .max(60, 'Название подгруппы не должно превышать 60 символов')
+    .max(160, 'Название подгруппы не должно превышать 160 символов')
     .optional(),
+  shortDescription: z.string().trim().max(400).optional(),
+  fullDescription: z.string().max(25000).optional(),
+  requirePr: z.boolean().optional(),
   assigneeId: z.string().nullable().optional(),
+});
+
+const importTaskItemSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  shortDescription: z.string().trim().max(500).optional().default(''),
+  fullDescription: z.string().max(30000).optional().default(''),
+  assigneeId: z.string().nullable().optional(),
+  requirePr: z.boolean().optional().default(false),
+  tagIds: z.array(z.string()).max(3).optional().default([]),
+});
+
+const importSubgroupItemSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  shortDescription: z.string().trim().max(500).optional().default(''),
+  fullDescription: z.string().max(30000).optional().default(''),
+  assigneeId: z.string().nullable().optional(),
+  requirePr: z.boolean().optional().default(false),
+  tasks: z.array(importTaskItemSchema).optional().default([]),
+});
+
+const importGroupItemSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  color: z
+    .string()
+    .regex(/^#[0-9A-Fa-f]{6}$/)
+    .optional()
+    .default('#2563EB'),
+  shortDescription: z.string().trim().max(500).optional().default(''),
+  fullDescription: z.string().max(30000).optional().default(''),
+  assigneeId: z.string().nullable().optional(),
+  requirePr: z.boolean().optional().default(false),
+  subgroups: z.array(importSubgroupItemSchema).optional().default([]),
+  tasks: z.array(importTaskItemSchema).optional().default([]),
+});
+
+export const bulkImportSchema = z.object({
+  groups: z.array(importGroupItemSchema).optional().default([]),
+  tasks: z.array(importTaskItemSchema).optional().default([]),
 });
 
 export const createTagSchema = z.object({

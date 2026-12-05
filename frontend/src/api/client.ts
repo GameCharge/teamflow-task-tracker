@@ -192,6 +192,58 @@ export const api = {
       method: 'DELETE',
     }),
 
+  bulkImport: (
+    teamId: string,
+    payload: {
+      groups: Array<{
+        name: string;
+        color: string;
+        shortDescription: string;
+        fullDescription: string;
+        assigneeId: string | null;
+        requirePr: boolean;
+        subgroups: Array<{
+          name: string;
+          shortDescription: string;
+          fullDescription: string;
+          assigneeId: string | null;
+          requirePr: boolean;
+          tasks: Array<{
+            title: string;
+            shortDescription: string;
+            fullDescription: string;
+            assigneeId: string | null;
+            requirePr: boolean;
+            tagIds: string[];
+          }>;
+        }>;
+        tasks: Array<{
+          title: string;
+          shortDescription: string;
+          fullDescription: string;
+          assigneeId: string | null;
+          requirePr: boolean;
+          tagIds: string[];
+        }>;
+      }>;
+      tasks: Array<{
+        title: string;
+        shortDescription: string;
+        fullDescription: string;
+        assigneeId: string | null;
+        requirePr: boolean;
+        tagIds: string[];
+      }>;
+    }
+  ) =>
+    request<{ createdGroups: number; createdSubgroups: number; createdTasks: number }>(
+      `/teams/${teamId}/import`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
   // Tasks
   listTasks: (teamId: string, memberId?: string) => {
     const query = memberId ? `?memberId=${encodeURIComponent(memberId)}` : '';

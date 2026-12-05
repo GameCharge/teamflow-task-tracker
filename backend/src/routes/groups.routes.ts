@@ -6,6 +6,7 @@ import {
   type AuthenticatedRequest,
 } from '../middleware/auth';
 import {
+  bulkImportSchema,
   createGroupSchema,
   createSubgroupSchema,
   updateGroupSchema,
@@ -145,6 +146,23 @@ router.delete(
         param(req.params.subgroupId)
       );
       res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// POST /api/teams/:teamId/import - Bulk import groups, subgroups, and tasks (Team Lead only)
+router.post(
+  '/teams/:teamId/import',
+  authenticate,
+  enforceTeamParam,
+  requireTeamLead,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const data = bulkImportSchema.parse(req.body);
+      const result = await groupService.bulkImport(param(req.params.teamId), data);
+      res.status(201).json(result);
     } catch (err) {
       next(err);
     }

@@ -24,7 +24,9 @@ import { PrConfirmModal } from '../components/workspace/PrConfirmModal';
 import { ManageMembersModal } from '../components/workspace/ManageMembersModal';
 import { ManageTagsModal } from '../components/workspace/ManageTagsModal';
 import { ManageGroupsModal } from '../components/workspace/ManageGroupsModal';
-import { GroupedTaskGrid } from '../components/workspace/GroupedTaskGrid';
+import { BulkImportModal } from '../components/workspace/BulkImportModal';
+import { ContainerCard } from '../components/workspace/ContainerCard';
+import { ContainerView } from '../components/workspace/ContainerView';
 import { HelpRequestModal } from '../components/workspace/HelpRequestModal';
 import { NotificationPromptModal } from '../components/workspace/NotificationPromptModal';
 import { BugReportsSection } from '../components/workspace/BugReportsSection';
@@ -69,6 +71,11 @@ export function WorkspacePage() {
   const [membersModalOpen, setMembersModalOpen] = useState(false);
   const [tagsModalOpen, setTagsModalOpen] = useState(false);
   const [groupsModalOpen, setGroupsModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+
+  // Drill-down navigation: All tasks -> Group -> Subgroup
+  const [openedGroupId, setOpenedGroupId] = useState<string | null>(null);
+  const [openedSubgroupId, setOpenedSubgroupId] = useState<string | null>(null);
 
   const teamId = user?.teamId ?? '';
   const isLead = user?.role === 'LEAD';
@@ -256,10 +263,53 @@ export function WorkspacePage() {
     onBugDeleted: handleSocketBugDeleted,
   });
 
-  // Partition tasks
+  // Partition top-level items (ungrouped tasks + groups as clickable containers)
   const commonTasks = useMemo(
-    () => tasks.filter((t) => t.assigneeId === null && t.status !== 'DONE'),
+    () => tasks.filter((t) => !t.groupId && t.assigneeId === null && t.status !== 'DONE'),
     [tasks]
+  );
+
+  const commonGroups = useMemo(
+    () => (workspace?.groups ?? []).filter((g) => !g.assigneeId && !g.assignedToLead),
+    [workspace?.groups]
+  );
+
+  const assignedGroups = useMemo(() => {
+    const withOwner = (workspace?.groups ?? []).filter(
+      (g) => Boolean(g.assigneeId) || g.assignedToLead
+    );
+    if (isLead) {
+      if (selectedMemberId) {
+        return withOwner.filter((g) => g.assigneeId === selectedMemberId);
+      }
+      return withOwner;
+    }
+    return withOwner.filter((g) => g.assigneeId === user?.memberId);
+  }, [workspace?.groups, isLead, selectedMemberId, user?.memberId]);
+
+  const groupTaskStats = useMemo(() => {
+    const map = new Map<string, { total: number; done: number }>();
+    for (const task of tasks) {
+      if (!task.groupId) continue;
+      const st = map.get(task.groupId) ?? { total: 0, done: 0 };
+      st.total++;
+      if (task.status === 'DONE') st.done++;
+      map.set(task.groupId, st);
+    }
+    return map;
+  }, [tasks]);
+
+  const openedGroup = useMemo(
+    () => (openedGroupId ? (workspace?.groups ?? []).find((g) => g.id === openedGroupId) ?? null : null),
+    [openedGroupId, workspace?.groups]
+  );
+
+  const openedSubgroup = useMemo(
+    () =>
+      openedGroup && openedSubgroupId
+        ? openedGroup.subgroups.find((sg) => sg.id === openedSubgroupId) ?? null
+        : null,
+    [openedGroup, openedSubgroupId]
   );
 
   // Tasks awaiting review
@@ -270,7 +320,7 @@ export function WorkspacePage() {
   }, [tasks, isLead, user?.memberId]);
 
   const rawAssignedTasks = useMemo(() => {
-    const withAssignee = tasks.filter((t) => t.assigneeId !== null);
+    const withAssignee = tasks.filter((t) => !t.groupId && t.assigneeId !== null);
     if (isLead) {
       if (selectedMemberId) {
         return withAssignee.filter((t) => t.assigneeId === selectedMemberId);
@@ -517,6 +567,7 @@ export function WorkspacePage() {
         onManageMembers={() => setMembersModalOpen(true)}
         onManageTags={() => setTagsModalOpen(true)}
         onManageGroups={() => setGroupsModalOpen(true)}
+        onBulkImport={() => setImportModalOpen(true)}
         onLogout={() => logout(user.teamId)}
         onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
         onSelectNotification={handleSelectNotification}
@@ -628,6 +679,32 @@ export function WorkspacePage() {
             onUpdateStatus={handleUpdateBugStatus}
             onDeleteBug={handleDeleteBug}
           />
+        ) : openedGroup ? (
+          <ContainerView
+            group={openedGroup}
+            subgroup={openedSubgroup}
+            allTasks={tasks}
+            userRole={user.role}
+            currentMemberId={user.memberId}
+            busyTaskId={busyTaskId}
+            onBackToAll={() => {
+              setOpenedGroupId(null);
+              setOpenedSubgroupId(null);
+            }}
+            onBackToGroup={() => setOpenedSubgroupId(null)}
+            onOpenSubgroup={(sgId) => setOpenedSubgroupId(sgId)}
+            onOpenTask={handleOpenTask}
+            onTake={handleTakeTask}
+            onSetInProgress={handleSetInProgress}
+            onComplete={handleCompleteRequest}
+            onAskHelp={setHelpTarget}
+            onCreateTaskInContainer={(gid, sgid) => {
+              setEditingTask(null);
+              setQuickGroupId(gid);
+              setQuickSubgroupId(sgid);
+              setFormOpen(true);
+            }}
+          />
         ) : (
           <div className="space-y-8">
             {/* Highlighted block for Member: tasks assigned to them for PR review */}
@@ -688,7 +765,7 @@ export function WorkspacePage() {
                     {t('commonTasks')}
                   </h2>
                   <span className="font-mono text-xs px-2 py-0.5 rounded-full bg-gray-200/70 text-gray-700">
-                    {commonTasks.length}
+                    {commonGroups.length + commonTasks.length}
                   </span>
                 </div>
                 <span className="text-xs text-gray-500 hidden sm:inline">
@@ -696,7 +773,7 @@ export function WorkspacePage() {
                 </span>
               </div>
 
-              {commonTasks.length === 0 ? (
+              {commonGroups.length === 0 && commonTasks.length === 0 ? (
                 <div className="bg-white border border-gray-200 border-dashed rounded-xl p-8 text-center">
                   <Inbox className="w-5 h-5 text-gray-400 mx-auto mb-2" />
                   <p className="text-sm font-medium text-gray-700">{t('noCommonTasks')}</p>
@@ -705,25 +782,44 @@ export function WorkspacePage() {
                   </p>
                 </div>
               ) : (
-                <GroupedTaskGrid
-                  tasks={commonTasks}
-                  groups={workspace?.groups ?? []}
-                  variant="common"
-                  userRole={user.role}
-                  currentMemberId={user.memberId}
-                  busyTaskId={busyTaskId}
-                  onOpen={handleOpenTask}
-                  onTake={handleTakeTask}
-                  onSetInProgress={handleSetInProgress}
-                  onComplete={handleCompleteRequest}
-                  onAskHelp={setHelpTarget}
-                  onQuickCreateInGroup={(gid, sgid) => {
-                    setEditingTask(null);
-                    setQuickGroupId(gid);
-                    setQuickSubgroupId(sgid ?? null);
-                    setFormOpen(true);
-                  }}
-                />
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {commonGroups.map((group) => {
+                    const st = groupTaskStats.get(group.id) ?? { total: 0, done: 0 };
+                    return (
+                      <ContainerCard
+                        key={group.id}
+                        kind="group"
+                        name={group.name}
+                        color={group.color}
+                        shortDescription={group.shortDescription}
+                        assigneeName={null}
+                        requirePr={group.requirePr}
+                        subgroupsCount={group.subgroups.length}
+                        totalTasks={st.total}
+                        doneTasks={st.done}
+                        onOpen={() => {
+                          setOpenedGroupId(group.id);
+                          setOpenedSubgroupId(null);
+                        }}
+                      />
+                    );
+                  })}
+                  {commonTasks.map((task) => (
+                    <TaskCard
+                      key={task.id}
+                      task={task}
+                      variant="common"
+                      userRole={user.role}
+                      currentMemberId={user.memberId}
+                      busyTaskId={busyTaskId}
+                      onOpen={handleOpenTask}
+                      onTake={handleTakeTask}
+                      onSetInProgress={handleSetInProgress}
+                      onComplete={handleCompleteRequest}
+                      onAskHelp={setHelpTarget}
+                    />
+                  ))}
+                </div>
               )}
             </section>
 
@@ -750,7 +846,7 @@ export function WorkspacePage() {
                       : t('assignedToYou')}
                   </h2>
                   <span className="font-mono text-xs px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#2563EB]">
-                    {assignedTasks.length}
+                    {assignedGroups.length + assignedTasks.length}
                   </span>
                 </div>
 
@@ -773,7 +869,7 @@ export function WorkspacePage() {
                 )}
               </div>
 
-              {assignedTasks.length === 0 ? (
+              {assignedGroups.length === 0 && assignedTasks.length === 0 ? (
                 <div className="bg-white border border-gray-200 border-dashed rounded-xl p-8 text-center">
                   <CheckCircle2 className="w-5 h-5 text-gray-400 mx-auto mb-2" />
                   <p className="text-sm font-medium text-gray-700">
@@ -784,25 +880,44 @@ export function WorkspacePage() {
                   </p>
                 </div>
               ) : (
-                <GroupedTaskGrid
-                  tasks={assignedTasks}
-                  groups={workspace?.groups ?? []}
-                  variant="assigned"
-                  userRole={user.role}
-                  currentMemberId={user.memberId}
-                  busyTaskId={busyTaskId}
-                  onOpen={handleOpenTask}
-                  onTake={handleTakeTask}
-                  onSetInProgress={handleSetInProgress}
-                  onComplete={handleCompleteRequest}
-                  onAskHelp={setHelpTarget}
-                  onQuickCreateInGroup={(gid, sgid) => {
-                    setEditingTask(null);
-                    setQuickGroupId(gid);
-                    setQuickSubgroupId(sgid ?? null);
-                    setFormOpen(true);
-                  }}
-                />
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {assignedGroups.map((group) => {
+                    const st = groupTaskStats.get(group.id) ?? { total: 0, done: 0 };
+                    return (
+                      <ContainerCard
+                        key={group.id}
+                        kind="group"
+                        name={group.name}
+                        color={group.color}
+                        shortDescription={group.shortDescription}
+                        assigneeName={group.assignee?.name ?? null}
+                        requirePr={group.requirePr}
+                        subgroupsCount={group.subgroups.length}
+                        totalTasks={st.total}
+                        doneTasks={st.done}
+                        onOpen={() => {
+                          setOpenedGroupId(group.id);
+                          setOpenedSubgroupId(null);
+                        }}
+                      />
+                    );
+                  })}
+                  {assignedTasks.map((task) => (
+                    <TaskCard
+                      key={task.id}
+                      task={task}
+                      variant="assigned"
+                      userRole={user.role}
+                      currentMemberId={user.memberId}
+                      busyTaskId={busyTaskId}
+                      onOpen={handleOpenTask}
+                      onTake={handleTakeTask}
+                      onSetInProgress={handleSetInProgress}
+                      onComplete={handleCompleteRequest}
+                      onAskHelp={setHelpTarget}
+                    />
+                  ))}
+                </div>
               )}
             </section>
           </div>
@@ -928,6 +1043,17 @@ export function WorkspacePage() {
         members={workspace?.members ?? []}
         onClose={() => setGroupsModalOpen(false)}
         onUpdated={() => {
+          refreshWorkspaceMeta();
+          loadWorkspaceData();
+        }}
+      />
+
+      <BulkImportModal
+        open={importModalOpen}
+        teamId={teamId}
+        members={workspace?.members ?? []}
+        onClose={() => setImportModalOpen(false)}
+        onImported={() => {
           refreshWorkspaceMeta();
           loadWorkspaceData();
         }}

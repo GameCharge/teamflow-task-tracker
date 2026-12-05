@@ -31,6 +31,9 @@ export interface TaskSubgroup {
   teamId: string;
   groupId: string;
   name: string;
+  shortDescription: string;
+  fullDescription: string;
+  requirePr: boolean;
   assigneeId: string | null;
   assignedToLead: boolean;
   assignee: MemberSummary | null;
@@ -42,6 +45,9 @@ export interface TaskGroup {
   id: string;
   teamId: string;
   name: string;
+  shortDescription: string;
+  fullDescription: string;
+  requirePr: boolean;
   color: string;
   assigneeId: string | null;
   assignedToLead: boolean;

@@ -1,3 +1,4 @@
+import { TaskStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { AppError } from '../middleware/auth';
 import { emitToTeam } from '../lib/socket';
@@ -59,6 +60,9 @@ export async function listTeamGroups(teamId: string) {
     id: g.id,
     teamId: g.teamId,
     name: g.name,
+    shortDescription: g.shortDescription,
+    fullDescription: g.fullDescription,
+    requirePr: g.requirePr,
     color: g.color,
     ...serializeAssignee(g.assignedToLead, g.assignee),
     tasksCount: g._count.tasks,
@@ -68,6 +72,9 @@ export async function listTeamGroups(teamId: string) {
       teamId: sg.teamId,
       groupId: sg.groupId,
       name: sg.name,
+      shortDescription: sg.shortDescription,
+      fullDescription: sg.fullDescription,
+      requirePr: sg.requirePr,
       ...serializeAssignee(sg.assignedToLead, sg.assignee),
       tasksCount: sg._count.tasks,
       createdAt: sg.createdAt.toISOString(),
@@ -275,4 +282,170 @@ export async function deleteSubgroup(teamId: string, subgroupId: string) {
   await prisma.taskSubgroup.delete({ where: { id: subgroupId } });
   emitToTeam(teamId, 'team:updated', { teamId });
   return { success: true };
+}
+
+export async function bulkImport(
+  teamId: string,
+  input: {
+    groups: Array<{
+      name: string;
+      color: string;
+      shortDescription: string;
+      fullDescription: string;
+      assigneeId?: string | null;
+      requirePr: boolean;
+      subgroups: Array<{
+        name: string;
+        shortDescription: string;
+        fullDescription: string;
+        assigneeId?: string | null;
+        requirePr: boolean;
+        tasks: Array<{
+          title: string;
+          shortDescription: string;
+          fullDescription: string;
+          assigneeId?: string | null;
+          requirePr: boolean;
+          tagIds: string[];
+        }>;
+      }>;
+      tasks: Array<{
+        title: string;
+        shortDescription: string;
+        fullDescription: string;
+        assigneeId?: string | null;
+        requirePr: boolean;
+        tagIds: string[];
+      }>;
+    }>;
+    tasks: Array<{
+      title: string;
+      shortDescription: string;
+      fullDescription: string;
+      assigneeId?: string | null;
+      requirePr: boolean;
+      tagIds: string[];
+    }>;
+  }
+) {
+  const [members, tags] = await Promise.all([
+    prisma.member.findMany({ where: { teamId, isActive: true }, select: { id: true } }),
+    prisma.tag.findMany({ where: { teamId }, select: { id: true } }),
+  ]);
+
+  const validMemberIds = new Set(members.map((m) => m.id));
+  const validTagIds = new Set(tags.map((t) => t.id));
+
+  const mapAssignee = (raw?: string | null) => {
+    if (!raw) return { assigneeId: null as string | null, assignedToLead: false };
+    if (raw === LEAD_ASSIGNEE_ID) return { assigneeId: null as string | null, assignedToLead: true };
+    if (validMemberIds.has(raw)) return { assigneeId: raw, assignedToLead: false };
+    return { assigneeId: null as string | null, assignedToLead: false };
+  };
+
+  let createdGroups = 0;
+  let createdSubgroups = 0;
+  let createdTasks = 0;
+
+  await prisma.$transaction(async (tx) => {
+    for (const grp of input.groups) {
+      const grpAssignee = mapAssignee(grp.assigneeId);
+      const createdGrp = await tx.taskGroup.create({
+        data: {
+          teamId,
+          name: grp.name.trim().slice(0, 200),
+          color: grp.color || '#2563EB',
+          shortDescription: (grp.shortDescription || '').trim().slice(0, 500),
+          fullDescription: grp.fullDescription || '',
+          requirePr: Boolean(grp.requirePr),
+          assigneeId: grpAssignee.assigneeId,
+          assignedToLead: grpAssignee.assignedToLead,
+        },
+      });
+      createdGroups++;
+
+      // Tasks directly in group root
+      for (const task of grp.tasks) {
+        const tAssignee = mapAssignee(task.assigneeId ?? grp.assigneeId);
+        const filteredTags = Array.from(new Set(task.tagIds)).filter((id) => validTagIds.has(id)).slice(0, 3);
+        await tx.task.create({
+          data: {
+            teamId,
+            groupId: createdGrp.id,
+            title: task.title.trim().slice(0, 200),
+            shortDescription: (task.shortDescription || task.title).trim().slice(0, 500),
+            fullDescription: task.fullDescription || '',
+            status: tAssignee.assigneeId || tAssignee.assignedToLead ? TaskStatus.ASSIGNED : TaskStatus.OPEN,
+            assigneeId: tAssignee.assigneeId,
+            assignedToLead: tAssignee.assignedToLead,
+            requirePr: Boolean(task.requirePr),
+            tags: { create: filteredTags.map((tagId) => ({ tagId })) },
+          },
+        });
+        createdTasks++;
+      }
+
+      // Subgroups and their tasks
+      for (const sg of grp.subgroups) {
+        const sgAssignee = mapAssignee(sg.assigneeId ?? grp.assigneeId);
+        const createdSg = await tx.taskSubgroup.create({
+          data: {
+            teamId,
+            groupId: createdGrp.id,
+            name: sg.name.trim().slice(0, 200),
+            shortDescription: (sg.shortDescription || '').trim().slice(0, 500),
+            fullDescription: sg.fullDescription || '',
+            requirePr: Boolean(sg.requirePr),
+            assigneeId: sgAssignee.assigneeId,
+            assignedToLead: sgAssignee.assignedToLead,
+          },
+        });
+        createdSubgroups++;
+
+        for (const task of sg.tasks) {
+          const tAssignee = mapAssignee(task.assigneeId ?? sg.assigneeId ?? grp.assigneeId);
+          const filteredTags = Array.from(new Set(task.tagIds)).filter((id) => validTagIds.has(id)).slice(0, 3);
+          await tx.task.create({
+            data: {
+              teamId,
+              groupId: createdGrp.id,
+              subgroupId: createdSg.id,
+              title: task.title.trim().slice(0, 200),
+              shortDescription: (task.shortDescription || task.title).trim().slice(0, 500),
+              fullDescription: task.fullDescription || '',
+              status: tAssignee.assigneeId || tAssignee.assignedToLead ? TaskStatus.ASSIGNED : TaskStatus.OPEN,
+              assigneeId: tAssignee.assigneeId,
+              assignedToLead: tAssignee.assignedToLead,
+              requirePr: Boolean(task.requirePr),
+              tags: { create: filteredTags.map((tagId) => ({ tagId })) },
+            },
+          });
+          createdTasks++;
+        }
+      }
+    }
+
+    // Standalone top-level tasks
+    for (const task of input.tasks) {
+      const tAssignee = mapAssignee(task.assigneeId);
+      const filteredTags = Array.from(new Set(task.tagIds)).filter((id) => validTagIds.has(id)).slice(0, 3);
+      await tx.task.create({
+        data: {
+          teamId,
+          title: task.title.trim().slice(0, 200),
+          shortDescription: (task.shortDescription || task.title).trim().slice(0, 500),
+          fullDescription: task.fullDescription || '',
+          status: tAssignee.assigneeId || tAssignee.assignedToLead ? TaskStatus.ASSIGNED : TaskStatus.OPEN,
+          assigneeId: tAssignee.assigneeId,
+          assignedToLead: tAssignee.assignedToLead,
+          requirePr: Boolean(task.requirePr),
+          tags: { create: filteredTags.map((tagId) => ({ tagId })) },
+        },
+      });
+      createdTasks++;
+    }
+  });
+
+  emitToTeam(teamId, 'team:updated', { teamId });
+  return { createdGroups, createdSubgroups, createdTasks };
 }

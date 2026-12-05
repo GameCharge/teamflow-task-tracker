@@ -5,6 +5,7 @@ import {
   Users,
   Tag as TagIcon,
   FolderKanban,
+  Upload,
   Shield,
   User as UserIcon,
   ChevronDown,
@@ -34,6 +35,7 @@ interface WorkspaceHeaderProps {
   onManageMembers: () => void;
   onManageTags: () => void;
   onManageGroups: () => void;
+  onBulkImport: () => void;
   onLogout: () => void;
   onMarkAllNotificationsRead: () => void;
   onSelectNotification: (notification: AppNotification) => void;
@@ -57,6 +59,7 @@ export function WorkspaceHeader({
   onManageMembers,
   onManageTags,
   onManageGroups,
+  onBulkImport,
   onLogout,
   onMarkAllNotificationsRead,
   onSelectNotification,
@@ -183,6 +186,10 @@ export function WorkspaceHeader({
 
             {isLead && (
               <>
+                <Button variant="secondary" size="sm" onClick={onBulkImport} title={t('importBtn')}>
+                  <Upload className="w-3.5 h-3.5" />
+                  <span className="hidden xl:inline">{t('importBtn')}</span>
+                </Button>
                 <Button variant="secondary" size="sm" onClick={onManageGroups} title={t('groupsBtn')}>
                   <FolderKanban className="w-3.5 h-3.5" />
                   <span className="hidden lg:inline">{t('groupsBtn')}</span>
