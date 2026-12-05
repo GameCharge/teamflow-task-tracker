@@ -35,6 +35,7 @@ export interface Task {
   isLocked: boolean;
   status: TaskStatus;
   assigneeId: string | null;
+  assignedToLead?: boolean;
   assignee: MemberSummary | null;
   reviewerId: string | null;
   reviewer: MemberSummary | null;
@@ -59,6 +60,9 @@ export interface AuthUser {
 export interface WorkspaceData {
   id: string;
   name: string;
+  announcement: string | null;
+  announcementUpdatedAt: string | null;
+  leadInProgressCount: number;
   members: WorkspaceMember[];
   tags: Tag[];
 }

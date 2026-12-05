@@ -22,6 +22,7 @@ interface WorkspaceHeaderProps {
   user: AuthUser;
   sessions: StoredSession[];
   members: WorkspaceMember[];
+  leadInProgressCount: number;
   selectedMemberId: string;
   notifications: AppNotification[];
   browserPermission: NotificationPermission | 'unsupported';
@@ -43,6 +44,7 @@ export function WorkspaceHeader({
   user,
   sessions,
   members,
+  leadInProgressCount,
   selectedMemberId,
   notifications,
   browserPermission,
@@ -218,17 +220,41 @@ export function WorkspaceHeader({
           <div className="flex items-center gap-1.5 flex-nowrap sm:flex-wrap min-w-max sm:min-w-0">
             <span className="text-xs text-gray-500 mr-1">{t('teamLabel')}</span>
             {isLead && (
-              <button
-                type="button"
-                onClick={() => onSelectMemberFilter('')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors border ${
-                  selectedMemberId === ''
-                    ? 'bg-[#EFF6FF] text-[#2563EB] border-[#2563EB]/30'
-                    : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-                }`}
-              >
-                {t('allMembers')}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => onSelectMemberFilter('')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors border ${
+                    selectedMemberId === ''
+                      ? 'bg-[#EFF6FF] text-[#2563EB] border-[#2563EB]/30'
+                      : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                  }`}
+                >
+                  {t('allMembers')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSelectMemberFilter(selectedMemberId === '__LEAD__' ? '' : '__LEAD__')
+                  }
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors border ${
+                    selectedMemberId === '__LEAD__'
+                      ? 'bg-[#EFF6FF] text-[#2563EB] border-[#2563EB]/30'
+                      : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                  }`}
+                >
+                  <span>{t('teamLead')}</span>
+                  <span
+                    className={`font-mono text-[11px] px-1.5 py-0.2 rounded ${
+                      selectedMemberId === '__LEAD__'
+                        ? 'bg-[#2563EB]/15 text-[#1D4ED8]'
+                        : 'bg-gray-100 text-gray-600'
+                    }`}
+                  >
+                    {leadInProgressCount}
+                  </span>
+                </button>
+              </>
             )}
             {members.map((member) => {
               const isCurrentUser = !isLead && user.memberId === member.id;

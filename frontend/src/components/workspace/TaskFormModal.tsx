@@ -552,6 +552,7 @@ export function TaskFormModal({
                 {!(isEdit && editingTask?.assigneeId) && (
                   <option value="">{t('placeInCommon')}</option>
                 )}
+                <option value="__LEAD__">{t('assignToLeadOption')}</option>
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name} ({t('inWorkCount').toLowerCase()}: {m.inProgressCount})

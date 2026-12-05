@@ -95,6 +95,15 @@ export const api = {
   getWorkspace: (teamId: string) =>
     request<{ workspace: WorkspaceData }>(`/teams/${teamId}/workspace`),
 
+  updateAnnouncement: (teamId: string, announcement: string | null) =>
+    request<{ announcement: string | null; announcementUpdatedAt: string | null }>(
+      `/teams/${teamId}/announcement`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ announcement }),
+      }
+    ),
+
   // Members
   addMember: (teamId: string, name: string, password: string) =>
     request<{ member: WorkspaceMember }>(`/teams/${teamId}/members`, {

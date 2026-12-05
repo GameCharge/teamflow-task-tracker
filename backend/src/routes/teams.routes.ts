@@ -10,6 +10,7 @@ import {
   createMemberSchema,
   createTagSchema,
   createTeamSchema,
+  updateAnnouncementSchema,
   updateMemberPasswordSchema,
 } from '../utils/validation';
 import * as teamService from '../services/team.service';
@@ -61,6 +62,26 @@ router.get(
     try {
       const workspace = await teamService.getTeamWorkspace(param(req.params.teamId));
       res.json({ workspace, user: req.user });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// PATCH /api/teams/:teamId/announcement - Set or clear silent team banner (Team Lead only)
+router.patch(
+  '/:teamId/announcement',
+  authenticate,
+  enforceTeamParam,
+  requireTeamLead,
+  async (req, res, next) => {
+    try {
+      const data = updateAnnouncementSchema.parse(req.body);
+      const result = await teamService.updateAnnouncement(
+        param(req.params.teamId),
+        data.announcement
+      );
+      res.json(result);
     } catch (err) {
       next(err);
     }

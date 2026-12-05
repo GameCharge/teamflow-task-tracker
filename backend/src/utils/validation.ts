@@ -113,6 +113,10 @@ export const requestChangesSchema = z.object({
   comment: z.string().trim().max(1000).optional().default(''),
 });
 
+export const updateAnnouncementSchema = z.object({
+  announcement: z.string().trim().max(500, 'Объявление не должно превышать 500 символов').nullable(),
+});
+
 export const createTagSchema = z.object({
   name: z
     .string()

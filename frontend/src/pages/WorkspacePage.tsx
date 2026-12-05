@@ -28,6 +28,7 @@ import { NotificationPromptModal } from '../components/workspace/NotificationPro
 import { BugReportsSection } from '../components/workspace/BugReportsSection';
 import { BugReportFormModal } from '../components/workspace/BugReportFormModal';
 import { ReviewSection } from '../components/workspace/ReviewSection';
+import { TeamAnnouncementBanner } from '../components/workspace/TeamAnnouncementBanner';
 import { Button } from '../components/ui/Button';
 
 export function WorkspacePage() {
@@ -495,6 +496,7 @@ export function WorkspacePage() {
         user={user}
         sessions={sessions}
         members={workspace?.members ?? []}
+        leadInProgressCount={workspace?.leadInProgressCount ?? 0}
         selectedMemberId={selectedMemberId}
         notifications={notifications}
         browserPermission={browserPermission}
@@ -514,7 +516,17 @@ export function WorkspacePage() {
         socketConnected={connected}
       />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-7 space-y-6">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-5">
+        {/* Silent team announcement banner between header and tabs */}
+        <TeamAnnouncementBanner
+          teamId={teamId}
+          announcement={workspace?.announcement ?? null}
+          isLead={isLead}
+          onUpdated={(next) =>
+            setWorkspace((prev) => (prev ? { ...prev, announcement: next } : prev))
+          }
+        />
+
         {/* Workspace Navigation Tabs: Tasks | Review | Bug Reports */}
         <div className="flex items-center gap-1.5 border-b border-gray-200 overflow-x-auto overflow-y-hidden no-scrollbar">
           <button
@@ -719,7 +731,10 @@ export function WorkspacePage() {
                     {isLead
                       ? selectedMemberId
                         ? `${t('assignedToPrefix')}: ${
-                            workspace?.members.find((m) => m.id === selectedMemberId)?.name ?? ''
+                            selectedMemberId === '__LEAD__'
+                              ? t('teamLead')
+                              : (workspace?.members.find((m) => m.id === selectedMemberId)?.name ??
+                                '')
                           }`
                         : t('assignedTeamTasks')
                       : t('assignedToYou')}

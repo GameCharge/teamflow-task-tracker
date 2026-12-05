@@ -207,39 +207,50 @@ export async function authenticateTeam(
 }
 
 export async function getTeamWorkspace(teamId: string) {
-  const team = await prisma.team.findUnique({
-    where: { id: teamId },
-    select: {
-      id: true,
-      name: true,
-      members: {
-        where: { isActive: true },
-        orderBy: { createdAt: 'asc' },
-        select: {
-          id: true,
-          name: true,
-          _count: {
-            select: {
-              tasks: {
-                where: {
-                  status: { in: ['ASSIGNED', 'IN_PROGRESS'] },
+  const [team, leadInProgressCount] = await Promise.all([
+    prisma.team.findUnique({
+      where: { id: teamId },
+      select: {
+        id: true,
+        name: true,
+        announcement: true,
+        announcementUpdatedAt: true,
+        members: {
+          where: { isActive: true },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            name: true,
+            _count: {
+              select: {
+                tasks: {
+                  where: {
+                    status: { in: ['ASSIGNED', 'IN_PROGRESS'] },
+                  },
                 },
               },
             },
           },
         },
-      },
-      tags: {
-        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
-        select: {
-          id: true,
-          name: true,
-          color: true,
-          isDefault: true,
+        tags: {
+          orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+          select: {
+            id: true,
+            name: true,
+            color: true,
+            isDefault: true,
+          },
         },
       },
-    },
-  });
+    }),
+    prisma.task.count({
+      where: {
+        teamId,
+        assignedToLead: true,
+        status: { in: ['ASSIGNED', 'IN_PROGRESS'] },
+      },
+    }),
+  ]);
 
   if (!team) {
     throw new AppError('Команда не найдена', 404, 'TEAM_NOT_FOUND');
@@ -248,12 +259,40 @@ export async function getTeamWorkspace(teamId: string) {
   return {
     id: team.id,
     name: team.name,
+    announcement: team.announcement,
+    announcementUpdatedAt: team.announcementUpdatedAt
+      ? team.announcementUpdatedAt.toISOString()
+      : null,
+    leadInProgressCount,
     members: team.members.map((m) => ({
       id: m.id,
       name: m.name,
       inProgressCount: m._count.tasks,
     })),
     tags: team.tags,
+  };
+}
+
+export async function updateAnnouncement(teamId: string, announcement: string | null) {
+  const cleaned = announcement && announcement.trim().length > 0 ? announcement.trim() : null;
+  const updated = await prisma.team.update({
+    where: { id: teamId },
+    data: {
+      announcement: cleaned,
+      announcementUpdatedAt: cleaned ? new Date() : null,
+    },
+    select: {
+      announcement: true,
+      announcementUpdatedAt: true,
+    },
+  });
+
+  emitToTeam(teamId, 'team:updated', { teamId });
+  return {
+    announcement: updated.announcement,
+    announcementUpdatedAt: updated.announcementUpdatedAt
+      ? updated.announcementUpdatedAt.toISOString()
+      : null,
   };
 }
 

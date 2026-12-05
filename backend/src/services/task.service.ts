@@ -41,11 +41,20 @@ type TaskWithRelations = Awaited<ReturnType<typeof prisma.task.findUnique>> & {
   tags: Array<{ tag: { id: string; name: string; color: string } }>;
 };
 
+const LEAD_ASSIGNEE_ID = '__LEAD__';
+
 function serializeTask(
   task: NonNullable<TaskWithRelations>,
   options: { includeFullDescription: boolean }
 ) {
   const canExposeFull = !task.isPasswordProtected || options.includeFullDescription;
+
+  const effectiveAssigneeId = task.assignedToLead ? LEAD_ASSIGNEE_ID : task.assigneeId;
+  const effectiveAssignee = task.assignedToLead
+    ? { id: LEAD_ASSIGNEE_ID, name: 'Тимлид' }
+    : task.assignee
+    ? { id: task.assignee.id, name: task.assignee.name }
+    : null;
 
   return {
     id: task.id,
@@ -55,8 +64,9 @@ function serializeTask(
     fullDescription: canExposeFull ? task.fullDescription : null,
     isLocked: task.isPasswordProtected && !options.includeFullDescription,
     status: task.status,
-    assigneeId: task.assigneeId,
-    assignee: task.assignee ? { id: task.assignee.id, name: task.assignee.name } : null,
+    assigneeId: effectiveAssigneeId,
+    assignedToLead: task.assignedToLead,
+    assignee: effectiveAssignee,
     reviewerId: task.reviewerId,
     reviewer: task.reviewer ? { id: task.reviewer.id, name: task.reviewer.name } : null,
     reviewedAt: task.reviewedAt ? task.reviewedAt.toISOString() : null,
@@ -130,13 +140,16 @@ export async function createTask(
     throw new AppError('Укажите пароль для защищенной задачи (минимум 2 символа)', 400);
   }
 
-  // Members can only create tasks assigned strictly to themselves
+  // Members can only create tasks assigned strictly to themselves; Lead can assign to self (__LEAD__) or member
   let validAssigneeId: string | null = null;
+  let assignedToLead = false;
   if (user.role === 'MEMBER') {
     if (!user.memberId) {
       throw new AppError('Не удалось определить текущего участника', 403);
     }
     validAssigneeId = user.memberId;
+  } else if (input.assigneeId === LEAD_ASSIGNEE_ID) {
+    assignedToLead = true;
   } else if (input.assigneeId) {
     const member = await prisma.member.findFirst({
       where: { id: input.assigneeId, teamId, isActive: true },
@@ -169,8 +182,9 @@ export async function createTask(
       title: input.title.trim(),
       shortDescription: input.shortDescription.trim(),
       fullDescription: input.fullDescription ?? '',
-      status: validAssigneeId ? TaskStatus.ASSIGNED : TaskStatus.OPEN,
+      status: validAssigneeId || assignedToLead ? TaskStatus.ASSIGNED : TaskStatus.OPEN,
       assigneeId: validAssigneeId,
+      assignedToLead,
       deadline: input.deadline ? new Date(input.deadline) : null,
       requirePr: input.requirePr,
       isPasswordProtected: input.isPasswordProtected,
@@ -240,7 +254,7 @@ export async function updateTask(
 
   if (input.assigneeId !== undefined) {
     if (input.assigneeId === null) {
-      if (existing.assigneeId !== null) {
+      if (existing.assigneeId !== null || existing.assignedToLead) {
         throw new AppError(
           'Нельзя вернуть уже назначенную задачу в общие',
           400,
@@ -248,6 +262,13 @@ export async function updateTask(
         );
       }
       data.assigneeId = null;
+      data.assignedToLead = false;
+    } else if (input.assigneeId === LEAD_ASSIGNEE_ID) {
+      data.assigneeId = null;
+      data.assignedToLead = true;
+      if (existing.status === TaskStatus.OPEN) {
+        data.status = TaskStatus.ASSIGNED;
+      }
     } else {
       const member = await prisma.member.findFirst({
         where: { id: input.assigneeId, teamId: existing.teamId, isActive: true },
@@ -256,6 +277,7 @@ export async function updateTask(
         throw new AppError('Указанный исполнитель не принадлежит этой команде', 400);
       }
       data.assigneeId = member.id;
+      data.assignedToLead = false;
       if (existing.status === TaskStatus.OPEN) {
         data.status = TaskStatus.ASSIGNED;
       }
@@ -368,8 +390,8 @@ export async function unlockTask(taskId: string, user: SessionPayload, password:
 }
 
 export async function takeTask(taskId: string, user: SessionPayload) {
-  if (user.role !== 'MEMBER' || !user.memberId) {
-    throw new AppError('Взять задачу в работу может только участник команды', 403, 'FORBIDDEN');
+  if (user.role === 'MEMBER' && !user.memberId) {
+    throw new AppError('Не удалось определить текущего участника', 403, 'FORBIDDEN');
   }
 
   const task = await prisma.task.findUnique({ where: { id: taskId } });
@@ -379,8 +401,8 @@ export async function takeTask(taskId: string, user: SessionPayload) {
   if (task.teamId !== user.teamId) {
     throw new AppError('Нет доступа к задаче другой команды', 403, 'TEAM_ISOLATION_VIOLATION');
   }
-  if (task.assigneeId !== null) {
-    throw new AppError('Задача уже назначена другому участнику', 409, 'ALREADY_ASSIGNED');
+  if (task.assigneeId !== null || task.assignedToLead) {
+    throw new AppError('Задача уже назначена другому исполнителю', 409, 'ALREADY_ASSIGNED');
   }
   if (task.status === TaskStatus.DONE) {
     throw new AppError('Нельзя взять уже завершенную задачу', 400);
@@ -388,10 +410,18 @@ export async function takeTask(taskId: string, user: SessionPayload) {
 
   const updated = await prisma.task.update({
     where: { id: taskId },
-    data: {
-      assigneeId: user.memberId,
-      status: TaskStatus.ASSIGNED,
-    },
+    data:
+      user.role === 'LEAD'
+        ? {
+            assigneeId: null,
+            assignedToLead: true,
+            status: TaskStatus.ASSIGNED,
+          }
+        : {
+            assigneeId: user.memberId!,
+            assignedToLead: false,
+            status: TaskStatus.ASSIGNED,
+          },
     include: taskInclude,
   });
 
@@ -557,6 +587,13 @@ export async function approveReview(taskId: string, user: SessionPayload) {
   }
 
   // Author of the task can never self-approve their own PR
+  if (user.role === 'LEAD' && task.assignedToLead) {
+    throw new AppError(
+      'Нельзя утвердить собственный Pull Request — назначьте участника команды ревьюером',
+      403,
+      'SELF_APPROVE_FORBIDDEN'
+    );
+  }
   if (user.role === 'MEMBER') {
     if (user.memberId === task.assigneeId) {
       throw new AppError(

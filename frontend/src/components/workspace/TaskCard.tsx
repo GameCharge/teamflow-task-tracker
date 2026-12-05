@@ -171,7 +171,7 @@ export function TaskCard({
           className="flex flex-wrap items-center gap-1.5"
           onClick={(e) => e.stopPropagation()}
         >
-          {variant === 'common' && userRole === 'MEMBER' && (
+          {variant === 'common' && (
             <Button variant="primary" size="sm" loading={isBusy} onClick={() => onTake(task)}>
               <Hand className="w-3.5 h-3.5" />
               {t('takeTask')}
