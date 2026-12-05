@@ -536,7 +536,7 @@ export function WorkspacePage() {
   if (!user) return null;
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] flex flex-col">
+    <div className="min-h-screen bg-[#F8F9FA] flex flex-col overflow-x-hidden">
       <WorkspaceHeader
         teamName={workspace?.name ?? user.teamName}
         user={user}

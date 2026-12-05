@@ -11,6 +11,8 @@ import {
   ChevronDown,
   Check,
   ArrowRightLeft,
+  Menu,
+  X,
 } from 'lucide-react';
 import type { AppNotification, AuthUser, StoredSession, WorkspaceMember } from '../../types';
 import { Button } from '../ui/Button';
@@ -69,6 +71,7 @@ export function WorkspaceHeader({
   const { t } = useI18n();
   const isLead = user.role === 'LEAD';
   const [teamMenuOpen, setTeamMenuOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const teamMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -83,12 +86,12 @@ export function WorkspaceHeader({
   }, [teamMenuOpen]);
 
   return (
-    <header className="bg-white border-b border-gray-200/90 sticky top-0 z-30">
-      <div className="max-w-6xl mx-auto px-3.5 sm:px-6">
+    <header className="bg-white border-b border-gray-200/90 sticky top-0 z-30 pt-[env(safe-area-inset-top)]">
+      <div className="max-w-6xl mx-auto px-3 sm:px-6">
         {/* Top bar */}
-        <div className="h-14 flex items-center justify-between gap-2">
+        <div className="h-14 flex items-center justify-between gap-2 min-w-0">
           {/* Logo + Team Switcher */}
-          <div ref={teamMenuRef} className="relative flex items-center gap-2.5 min-w-0">
+          <div ref={teamMenuRef} className="relative flex items-center gap-2 min-w-0 flex-1">
             <img
               src="/logo.png"
               alt="OneWay Tasks"
@@ -98,10 +101,10 @@ export function WorkspaceHeader({
             <button
               type="button"
               onClick={() => setTeamMenuOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 min-w-0 px-2 py-1 -ml-1 rounded-lg hover:bg-gray-100 transition-colors text-left"
+              className="inline-flex items-center gap-1.5 min-w-0 px-1.5 py-1 rounded-lg hover:bg-gray-100 transition-colors text-left max-w-full"
               title={t('yourTeams')}
             >
-              <span className="text-sm sm:text-base font-semibold text-gray-900 truncate max-w-[120px] sm:max-w-[240px]">
+              <span className="text-sm sm:text-base font-semibold text-gray-900 truncate">
                 {teamName}
               </span>
               <span
@@ -114,7 +117,7 @@ export function WorkspaceHeader({
             </button>
 
             {teamMenuOpen && (
-              <div className="absolute left-0 top-11 w-64 bg-white border border-gray-200 rounded-xl shadow-xl z-50 py-1.5 animate-modal">
+              <div className="absolute left-0 top-11 w-64 max-w-[calc(100vw-1.5rem)] bg-white border border-gray-200 rounded-xl shadow-xl z-50 py-1.5 animate-modal">
                 <div className="px-3 py-1.5 text-[11px] font-medium text-gray-400">
                   {t('yourTeams')} ({sessions.length})
                 </div>
@@ -163,8 +166,10 @@ export function WorkspaceHeader({
             )}
           </div>
 
+          {/* Right actions */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-gray-100 text-xs font-medium text-gray-700">
+            {/* Desktop-only controls */}
+            <div className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-gray-100 text-xs font-medium text-gray-700">
               {isLead ? (
                 <Shield className="w-3.5 h-3.5 text-[#2563EB]" />
               ) : (
@@ -173,8 +178,10 @@ export function WorkspaceHeader({
               <span>{isLead ? t('teamLead') : user.memberName}</span>
             </div>
 
-            <ThemeSwitcher />
-            <LanguageSwitcher />
+            <div className="hidden md:flex items-center gap-1.5">
+              <ThemeSwitcher />
+              <LanguageSwitcher />
+            </div>
 
             <NotificationsDropdown
               notifications={notifications}
@@ -185,7 +192,7 @@ export function WorkspaceHeader({
             />
 
             {isLead && (
-              <>
+              <div className="hidden md:flex items-center gap-1.5">
                 <Button variant="secondary" size="sm" onClick={onBulkImport} title={t('importBtn')}>
                   <Upload className="w-3.5 h-3.5" />
                   <span className="hidden xl:inline">{t('importBtn')}</span>
@@ -205,9 +212,9 @@ export function WorkspaceHeader({
                   title={t('membersBtn')}
                 >
                   <Users className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">{t('membersBtn')}</span>
+                  <span className="hidden lg:inline">{t('membersBtn')}</span>
                 </Button>
-              </>
+              </div>
             )}
 
             <Button variant="primary" size="sm" onClick={onCreateTask}>
@@ -216,110 +223,204 @@ export function WorkspaceHeader({
               <span className="sm:hidden">{t('newTaskShort')}</span>
             </Button>
 
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onLogout}
-              title={t('logout')}
-              aria-label={t('logout')}
+            <div className="hidden md:block">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onLogout}
+                title={t('logout')}
+                aria-label={t('logout')}
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">{t('logout')}</span>
+              </Button>
+            </div>
+
+            {/* Mobile hamburger button (< md) */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="md:hidden inline-flex items-center justify-center w-8 h-8 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+              aria-label="Меню"
             >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{t('logout')}</span>
-            </Button>
+              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
           </div>
         </div>
 
-        {/* Members bar & Lead filter */}
-        <div className="py-2.5 border-t border-gray-100 flex items-center justify-between gap-2.5 overflow-x-auto">
-          <div className="flex items-center gap-1.5 flex-nowrap sm:flex-wrap min-w-max sm:min-w-0">
-            <span className="text-xs text-gray-500 mr-1">{t('teamLabel')}</span>
+        {/* Mobile collapsible menu panel */}
+        {mobileMenuOpen && (
+          <div className="md:hidden py-3 border-t border-gray-100 space-y-3 animate-modal">
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-gray-100 text-xs font-medium text-gray-700">
+                {isLead ? (
+                  <Shield className="w-3.5 h-3.5 text-[#2563EB]" />
+                ) : (
+                  <UserIcon className="w-3.5 h-3.5 text-gray-500" />
+                )}
+                <span>{isLead ? t('teamLead') : user.memberName}</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <ThemeSwitcher />
+                <LanguageSwitcher />
+              </div>
+            </div>
+
             {isLead && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onSelectMemberFilter('')}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors border ${
-                    selectedMemberId === ''
-                      ? 'bg-[#EFF6FF] text-[#2563EB] border-[#2563EB]/30'
-                      : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onManageGroups();
+                  }}
+                >
+                  <FolderKanban className="w-3.5 h-3.5" />
+                  {t('groupsBtn')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onBulkImport();
+                  }}
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  {t('importBtn')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onManageTags();
+                  }}
+                >
+                  <TagIcon className="w-3.5 h-3.5" />
+                  {t('tagsBtn')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onManageMembers();
+                  }}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  {t('membersBtn')}
+                </Button>
+              </div>
+            )}
+
+            <div className="pt-1 border-t border-gray-100 flex justify-end">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onLogout();
+                }}
+                className="text-red-600 hover:bg-red-50"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                {t('logout')}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Members bar & Lead filter */}
+        <div className="py-2 border-t border-gray-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <span className="text-xs text-gray-500 mr-1 shrink-0">{t('teamLabel')}</span>
+          {isLead && (
+            <>
+              <button
+                type="button"
+                onClick={() => onSelectMemberFilter('')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors border shrink-0 ${
+                  selectedMemberId === ''
+                    ? 'bg-[#EFF6FF] text-[#2563EB] border-[#2563EB]/30'
+                    : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                }`}
+              >
+                {t('allMembers')}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onSelectMemberFilter(selectedMemberId === '__LEAD__' ? '' : '__LEAD__')
+                }
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors border shrink-0 ${
+                  selectedMemberId === '__LEAD__'
+                    ? 'bg-[#EFF6FF] text-[#2563EB] border-[#2563EB]/30'
+                    : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                }`}
+              >
+                <span>{t('teamLead')}</span>
+                <span
+                  className={`font-mono text-[11px] px-1.5 py-0.2 rounded ${
+                    selectedMemberId === '__LEAD__'
+                      ? 'bg-[#2563EB]/15 text-[#1D4ED8]'
+                      : 'bg-gray-100 text-gray-600'
                   }`}
                 >
-                  {t('allMembers')}
-                </button>
+                  {leadInProgressCount}
+                </span>
+              </button>
+            </>
+          )}
+          {members.map((member) => {
+            const isCurrentUser = !isLead && user.memberId === member.id;
+            const isSelected = isLead && selectedMemberId === member.id;
+            const content = (
+              <>
+                <span>{member.name}</span>
+                <span
+                  className={`font-mono text-[11px] px-1.5 py-0.2 rounded ${
+                    isSelected || isCurrentUser
+                      ? 'bg-[#2563EB]/15 text-[#1D4ED8]'
+                      : 'bg-gray-100 text-gray-600'
+                  }`}
+                  title={t('inWorkCount')}
+                >
+                  {member.inProgressCount}
+                </span>
+              </>
+            );
+
+            if (isLead) {
+              return (
                 <button
+                  key={member.id}
                   type="button"
-                  onClick={() =>
-                    onSelectMemberFilter(selectedMemberId === '__LEAD__' ? '' : '__LEAD__')
-                  }
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors border ${
-                    selectedMemberId === '__LEAD__'
+                  onClick={() => onSelectMemberFilter(isSelected ? '' : member.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors border shrink-0 ${
+                    isSelected
                       ? 'bg-[#EFF6FF] text-[#2563EB] border-[#2563EB]/30'
                       : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
                   }`}
                 >
-                  <span>{t('teamLead')}</span>
-                  <span
-                    className={`font-mono text-[11px] px-1.5 py-0.2 rounded ${
-                      selectedMemberId === '__LEAD__'
-                        ? 'bg-[#2563EB]/15 text-[#1D4ED8]'
-                        : 'bg-gray-100 text-gray-600'
-                    }`}
-                  >
-                    {leadInProgressCount}
-                  </span>
-                </button>
-              </>
-            )}
-            {members.map((member) => {
-              const isCurrentUser = !isLead && user.memberId === member.id;
-              const isSelected = isLead && selectedMemberId === member.id;
-              const content = (
-                <>
-                  <span>{member.name}</span>
-                  <span
-                    className={`font-mono text-[11px] px-1.5 py-0.2 rounded ${
-                      isSelected || isCurrentUser
-                        ? 'bg-[#2563EB]/15 text-[#1D4ED8]'
-                        : 'bg-gray-100 text-gray-600'
-                    }`}
-                    title={t('inWorkCount')}
-                  >
-                    {member.inProgressCount}
-                  </span>
-                </>
-              );
-
-              if (isLead) {
-                return (
-                  <button
-                    key={member.id}
-                    type="button"
-                    onClick={() => onSelectMemberFilter(isSelected ? '' : member.id)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors border ${
-                      isSelected
-                        ? 'bg-[#EFF6FF] text-[#2563EB] border-[#2563EB]/30'
-                        : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
-                    }`}
-                  >
-                    {content}
-                  </button>
-                );
-              }
-
-              return (
-                <span
-                  key={member.id}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${
-                    isCurrentUser
-                      ? 'bg-[#EFF6FF] text-[#2563EB] border-[#2563EB]/30'
-                      : 'bg-gray-50 text-gray-700 border-gray-200/80'
-                  }`}
-                >
                   {content}
-                </span>
+                </button>
               );
-            })}
-          </div>
+            }
+
+            return (
+              <span
+                key={member.id}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border shrink-0 ${
+                  isCurrentUser
+                    ? 'bg-[#EFF6FF] text-[#2563EB] border-[#2563EB]/30'
+                    : 'bg-gray-50 text-gray-700 border-gray-200/80'
+                }`}
+              >
+                {content}
+              </span>
+            );
+          })}
         </div>
       </div>
     </header>

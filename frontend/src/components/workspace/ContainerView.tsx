@@ -152,7 +152,7 @@ export function ContainerView({
 
       {/* Container Header Banner */}
       <div className="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
           <div className="space-y-1.5 min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span
@@ -183,18 +183,18 @@ export function ContainerView({
               </span>
             </div>
 
-            <h2 className="text-base sm:text-lg font-semibold text-gray-900 leading-snug">
+            <h2 className="text-base sm:text-lg font-semibold text-gray-900 leading-snug break-words">
               {activeContainer.name}
             </h2>
 
             {activeContainer.shortDescription && (
-              <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
+              <p className="text-xs sm:text-sm text-gray-600 leading-relaxed break-words">
                 {activeContainer.shortDescription}
               </p>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100 shrink-0">
             {activeContainer.fullDescription && (
               <Button variant="secondary" size="sm" onClick={() => setSpecOpen(true)}>
                 <FileText className="w-3.5 h-3.5" />
