@@ -41,6 +41,7 @@ import { BugReportsSection } from '../components/workspace/BugReportsSection';
 import { BugReportFormModal } from '../components/workspace/BugReportFormModal';
 import { ReviewSection } from '../components/workspace/ReviewSection';
 import { TeamAnnouncementBanner } from '../components/workspace/TeamAnnouncementBanner';
+import { McpConnectModal } from '../components/workspace/McpConnectModal';
 import { Button } from '../components/ui/Button';
 
 export function WorkspacePage() {
@@ -82,6 +83,7 @@ export function WorkspacePage() {
   const [tagsModalOpen, setTagsModalOpen] = useState(false);
   const [groupsModalOpen, setGroupsModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [mcpModalOpen, setMcpModalOpen] = useState(false);
 
   // Drill-down navigation: All tasks -> Group -> Subgroup
   const [openedGroupId, setOpenedGroupId] = useState<string | null>(null);
@@ -688,6 +690,7 @@ export function WorkspacePage() {
         onManageTags={() => setTagsModalOpen(true)}
         onManageGroups={() => setGroupsModalOpen(true)}
         onBulkImport={() => setImportModalOpen(true)}
+        onOpenMcp={() => setMcpModalOpen(true)}
         onLogout={() => logout(user.teamId)}
         onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
         onSelectNotification={handleSelectNotification}
@@ -1219,6 +1222,12 @@ export function WorkspacePage() {
           refreshWorkspaceMeta();
           loadWorkspaceData();
         }}
+      />
+
+      <McpConnectModal
+        open={mcpModalOpen}
+        user={user}
+        onClose={() => setMcpModalOpen(false)}
       />
     </div>
   );

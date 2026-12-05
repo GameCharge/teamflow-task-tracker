@@ -13,6 +13,7 @@ import {
   ArrowRightLeft,
   Menu,
   X,
+  Plug,
 } from 'lucide-react';
 import type { AppNotification, AuthUser, StoredSession, WorkspaceMember } from '../../types';
 import { Button } from '../ui/Button';
@@ -38,6 +39,7 @@ interface WorkspaceHeaderProps {
   onManageTags: () => void;
   onManageGroups: () => void;
   onBulkImport: () => void;
+  onOpenMcp: () => void;
   onLogout: () => void;
   onMarkAllNotificationsRead: () => void;
   onSelectNotification: (notification: AppNotification) => void;
@@ -62,6 +64,7 @@ export function WorkspaceHeader({
   onManageTags,
   onManageGroups,
   onBulkImport,
+  onOpenMcp,
   onLogout,
   onMarkAllNotificationsRead,
   onSelectNotification,
@@ -191,6 +194,13 @@ export function WorkspaceHeader({
               onEnableBrowserNotifications={onEnableBrowserNotifications}
             />
 
+            <div className="hidden md:flex items-center">
+              <Button variant="secondary" size="sm" onClick={onOpenMcp} title={t('mcpModalTitle')}>
+                <Plug className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">{t('mcpBtn')}</span>
+              </Button>
+            </div>
+
             {isLead && (
               <div className="hidden md:flex items-center gap-1.5">
                 <Button variant="secondary" size="sm" onClick={onBulkImport} title={t('importBtn')}>
@@ -265,6 +275,19 @@ export function WorkspaceHeader({
                 <LanguageSwitcher />
               </div>
             </div>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              className="w-full"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenMcp();
+              }}
+            >
+              <Plug className="w-3.5 h-3.5" />
+              {t('mcpModalTitle')}
+            </Button>
 
             {isLead && (
               <div className="grid grid-cols-2 gap-2">

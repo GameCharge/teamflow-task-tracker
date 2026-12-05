@@ -307,6 +307,22 @@ export const translations = {
     containerPrReadyHint: 'Все задачи выполнены — можно отправлять PR на ревью!',
     containerPrApprovedBadge: 'PR одобрен',
     containerPrInReviewBadge: 'PR на ревью',
+
+    // MCP Integration
+    mcpBtn: 'MCP',
+    mcpModalTitle: 'Подключение AI-агента (MCP)',
+    mcpModalSubtitle: 'Удалённый MCP-сервер для Cursor, Antigravity, Claude Code и других IDE',
+    mcpTokenNamePlaceholder: 'Название (например, Cursor MacBook)',
+    mcpCreateTokenBtn: 'Создать токен',
+    mcpTokenCreatedNotice: 'Сохраните конфиг сейчас — полный токен показывается только один раз.',
+    mcpConfigHeading: 'Готовый конфиг для IDE (mcp.json)',
+    mcpCopyConfig: 'Копировать JSON',
+    mcpCopied: 'Скопировано',
+    mcpActiveTokensHeading: 'Ваши активные токены',
+    mcpNoTokens: 'Токенов пока нет — создайте первый, чтобы подключить AI-агента.',
+    mcpRevokeBtn: 'Отозвать',
+    mcpLastUsed: 'Использовался',
+    mcpNeverUsed: 'ещё не использовался',
   },
   en: {
     // Common
@@ -614,6 +630,22 @@ export const translations = {
     containerPrReadyHint: 'All tasks are done — ready to submit PR for review!',
     containerPrApprovedBadge: 'PR approved',
     containerPrInReviewBadge: 'PR in review',
+
+    // MCP Integration
+    mcpBtn: 'MCP',
+    mcpModalTitle: 'Connect AI Agent (MCP)',
+    mcpModalSubtitle: 'Remote MCP server for Cursor, Antigravity, Claude Code, and other IDEs',
+    mcpTokenNamePlaceholder: 'Label (e.g. Cursor MacBook)',
+    mcpCreateTokenBtn: 'Create token',
+    mcpTokenCreatedNotice: 'Copy this config now — the full token is only shown once.',
+    mcpConfigHeading: 'Ready-to-use IDE config (mcp.json)',
+    mcpCopyConfig: 'Copy JSON',
+    mcpCopied: 'Copied',
+    mcpActiveTokensHeading: 'Your active tokens',
+    mcpNoTokens: 'No tokens yet — create one to connect your AI agent.',
+    mcpRevokeBtn: 'Revoke',
+    mcpLastUsed: 'Last used',
+    mcpNeverUsed: 'never used',
   },
 } as const;
 

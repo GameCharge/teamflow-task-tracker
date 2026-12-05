@@ -49,6 +49,7 @@ model Team {
   groups            TaskGroup[]
   subgroups         TaskSubgroup[]
   pushSubscriptions PushSubscription[]
+  apiTokens         ApiToken[]
 }
 
 model Member {
@@ -66,6 +67,7 @@ model Member {
   reviewedGroups    TaskGroup[]    @relation("GroupReviewer")
   assignedSubgroups TaskSubgroup[] @relation("SubgroupAssignee")
   reviewedSubgroups TaskSubgroup[] @relation("SubgroupReviewer")
+  apiTokens         ApiToken[]
 
   @@unique([teamId, name])
   @@index([teamId])
@@ -238,4 +240,22 @@ model BugReport {
   tag  Tag? @relation(fields: [tagId], references: [id], onDelete: SetNull)
 
   @@index([teamId])
+}
+
+model ApiToken {
+  id         String    @id @default(cuid())
+  teamId     String
+  role       String
+  memberId   String?
+  name       String    @default("MCP Token")
+  tokenHash  String    @unique
+  prefix     String
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  team   Team    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  member Member? @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([teamId])
+  @@index([memberId])
 }

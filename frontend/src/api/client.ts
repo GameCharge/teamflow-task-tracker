@@ -3,6 +3,7 @@ import type {
   AuthUser,
   BugReport,
   BugReportStatus,
+  McpTokenRecord,
   Tag,
   Task,
   TaskGroup,
@@ -456,6 +457,21 @@ export const api = {
 
   deleteBugReport: (bugId: string) =>
     request<{ success: boolean }>(`/bugs/${bugId}`, {
+      method: 'DELETE',
+    }),
+
+  // MCP API Tokens
+  listMcpTokens: (teamId: string) =>
+    request<{ tokens: McpTokenRecord[] }>(`/teams/${teamId}/mcp-tokens`),
+
+  createMcpToken: (teamId: string, name?: string) =>
+    request<{ token: string; record: McpTokenRecord }>(`/teams/${teamId}/mcp-tokens`, {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+
+  revokeMcpToken: (teamId: string, tokenId: string) =>
+    request<{ success: boolean }>(`/teams/${teamId}/mcp-tokens/${tokenId}`, {
       method: 'DELETE',
     }),
 };

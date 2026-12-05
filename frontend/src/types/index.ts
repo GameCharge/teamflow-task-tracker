@@ -176,3 +176,12 @@ export interface StoredSession {
   token: string;
   user: AuthUser;
 }
+
+export interface McpTokenRecord {
+  id: string;
+  name: string;
+  prefix: string;
+  role: UserRole;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
