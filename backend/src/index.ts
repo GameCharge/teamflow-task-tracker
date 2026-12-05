@@ -9,6 +9,7 @@ import { initSocket } from './lib/socket';
 import teamsRoutes from './routes/teams.routes';
 import tasksRoutes from './routes/tasks.routes';
 import bugsRoutes from './routes/bugs.routes';
+import groupsRoutes from './routes/groups.routes';
 import { errorHandler } from './middleware/errorHandler';
 
 const app = express();
@@ -35,6 +36,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/teams', teamsRoutes);
 app.use('/api', tasksRoutes);
 app.use('/api', bugsRoutes);
+app.use('/api', groupsRoutes);
 
 // Serve built frontend in production when present
 const frontendDist = path.resolve(process.cwd(), '../frontend/dist');

@@ -23,6 +23,8 @@ import { UnlockTaskModal } from '../components/workspace/UnlockTaskModal';
 import { PrConfirmModal } from '../components/workspace/PrConfirmModal';
 import { ManageMembersModal } from '../components/workspace/ManageMembersModal';
 import { ManageTagsModal } from '../components/workspace/ManageTagsModal';
+import { ManageGroupsModal } from '../components/workspace/ManageGroupsModal';
+import { GroupedTaskGrid } from '../components/workspace/GroupedTaskGrid';
 import { HelpRequestModal } from '../components/workspace/HelpRequestModal';
 import { NotificationPromptModal } from '../components/workspace/NotificationPromptModal';
 import { BugReportsSection } from '../components/workspace/BugReportsSection';
@@ -62,8 +64,11 @@ export function WorkspacePage() {
   const [formOpen, setFormOpen] = useState(false);
   const [bugFormOpen, setBugFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [quickGroupId, setQuickGroupId] = useState<string | null>(null);
+  const [quickSubgroupId, setQuickSubgroupId] = useState<string | null>(null);
   const [membersModalOpen, setMembersModalOpen] = useState(false);
   const [tagsModalOpen, setTagsModalOpen] = useState(false);
+  const [groupsModalOpen, setGroupsModalOpen] = useState(false);
 
   const teamId = user?.teamId ?? '';
   const isLead = user?.role === 'LEAD';
@@ -505,10 +510,13 @@ export function WorkspacePage() {
         onAddTeam={startAddTeam}
         onCreateTask={() => {
           setEditingTask(null);
+          setQuickGroupId(null);
+          setQuickSubgroupId(null);
           setFormOpen(true);
         }}
         onManageMembers={() => setMembersModalOpen(true)}
         onManageTags={() => setTagsModalOpen(true)}
+        onManageGroups={() => setGroupsModalOpen(true)}
         onLogout={() => logout(user.teamId)}
         onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
         onSelectNotification={handleSelectNotification}
@@ -697,23 +705,25 @@ export function WorkspacePage() {
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                  {commonTasks.map((task) => (
-                    <TaskCard
-                      key={task.id}
-                      task={task}
-                      variant="common"
-                      userRole={user.role}
-                      currentMemberId={user.memberId}
-                      busyTaskId={busyTaskId}
-                      onOpen={handleOpenTask}
-                      onTake={handleTakeTask}
-                      onSetInProgress={handleSetInProgress}
-                      onComplete={handleCompleteRequest}
-                      onAskHelp={setHelpTarget}
-                    />
-                  ))}
-                </div>
+                <GroupedTaskGrid
+                  tasks={commonTasks}
+                  groups={workspace?.groups ?? []}
+                  variant="common"
+                  userRole={user.role}
+                  currentMemberId={user.memberId}
+                  busyTaskId={busyTaskId}
+                  onOpen={handleOpenTask}
+                  onTake={handleTakeTask}
+                  onSetInProgress={handleSetInProgress}
+                  onComplete={handleCompleteRequest}
+                  onAskHelp={setHelpTarget}
+                  onQuickCreateInGroup={(gid, sgid) => {
+                    setEditingTask(null);
+                    setQuickGroupId(gid);
+                    setQuickSubgroupId(sgid ?? null);
+                    setFormOpen(true);
+                  }}
+                />
               )}
             </section>
 
@@ -774,23 +784,25 @@ export function WorkspacePage() {
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                  {assignedTasks.map((task) => (
-                    <TaskCard
-                      key={task.id}
-                      task={task}
-                      variant="assigned"
-                      userRole={user.role}
-                      currentMemberId={user.memberId}
-                      busyTaskId={busyTaskId}
-                      onOpen={handleOpenTask}
-                      onTake={handleTakeTask}
-                      onSetInProgress={handleSetInProgress}
-                      onComplete={handleCompleteRequest}
-                      onAskHelp={setHelpTarget}
-                    />
-                  ))}
-                </div>
+                <GroupedTaskGrid
+                  tasks={assignedTasks}
+                  groups={workspace?.groups ?? []}
+                  variant="assigned"
+                  userRole={user.role}
+                  currentMemberId={user.memberId}
+                  busyTaskId={busyTaskId}
+                  onOpen={handleOpenTask}
+                  onTake={handleTakeTask}
+                  onSetInProgress={handleSetInProgress}
+                  onComplete={handleCompleteRequest}
+                  onAskHelp={setHelpTarget}
+                  onQuickCreateInGroup={(gid, sgid) => {
+                    setEditingTask(null);
+                    setQuickGroupId(gid);
+                    setQuickSubgroupId(sgid ?? null);
+                    setFormOpen(true);
+                  }}
+                />
               )}
             </section>
           </div>
@@ -845,10 +857,15 @@ export function WorkspacePage() {
         currentMemberId={user.memberId}
         members={workspace?.members ?? []}
         tags={workspace?.tags ?? []}
+        groups={workspace?.groups ?? []}
+        initialGroupId={quickGroupId}
+        initialSubgroupId={quickSubgroupId}
         editingTask={editingTask}
         onClose={() => {
           setFormOpen(false);
           setEditingTask(null);
+          setQuickGroupId(null);
+          setQuickSubgroupId(null);
         }}
         onSaved={(savedTask, isEditMode) => {
           if (isEditMode) {
@@ -898,6 +915,18 @@ export function WorkspacePage() {
         teamId={teamId}
         tags={workspace?.tags ?? []}
         onClose={() => setTagsModalOpen(false)}
+        onUpdated={() => {
+          refreshWorkspaceMeta();
+          loadWorkspaceData();
+        }}
+      />
+
+      <ManageGroupsModal
+        open={groupsModalOpen}
+        teamId={teamId}
+        groups={workspace?.groups ?? []}
+        members={workspace?.members ?? []}
+        onClose={() => setGroupsModalOpen(false)}
         onUpdated={() => {
           refreshWorkspaceMeta();
           loadWorkspaceData();

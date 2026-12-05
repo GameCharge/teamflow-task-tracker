@@ -4,6 +4,7 @@ import { signSessionToken } from '../lib/jwt';
 import { env } from '../config/env';
 import { AppError } from '../middleware/auth';
 import { emitToTeam } from '../lib/socket';
+import { listTeamGroups } from './group.service';
 
 export const DEFAULT_TAGS = [
   { name: 'Фича', color: '#2563EB' },
@@ -207,7 +208,7 @@ export async function authenticateTeam(
 }
 
 export async function getTeamWorkspace(teamId: string) {
-  const [team, leadInProgressCount] = await Promise.all([
+  const [team, leadInProgressCount, groups] = await Promise.all([
     prisma.team.findUnique({
       where: { id: teamId },
       select: {
@@ -250,6 +251,7 @@ export async function getTeamWorkspace(teamId: string) {
         status: { in: ['ASSIGNED', 'IN_PROGRESS'] },
       },
     }),
+    listTeamGroups(teamId),
   ]);
 
   if (!team) {
@@ -270,6 +272,7 @@ export async function getTeamWorkspace(teamId: string) {
       inProgressCount: m._count.tasks,
     })),
     tags: team.tags,
+    groups,
   };
 }
 

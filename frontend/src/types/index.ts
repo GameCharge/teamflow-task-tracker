@@ -26,6 +26,31 @@ export interface Tag {
   isDefault?: boolean;
 }
 
+export interface TaskSubgroup {
+  id: string;
+  teamId: string;
+  groupId: string;
+  name: string;
+  assigneeId: string | null;
+  assignedToLead: boolean;
+  assignee: MemberSummary | null;
+  tasksCount: number;
+  createdAt: string;
+}
+
+export interface TaskGroup {
+  id: string;
+  teamId: string;
+  name: string;
+  color: string;
+  assigneeId: string | null;
+  assignedToLead: boolean;
+  assignee: MemberSummary | null;
+  tasksCount: number;
+  createdAt: string;
+  subgroups: TaskSubgroup[];
+}
+
 export interface Task {
   id: string;
   teamId: string;
@@ -40,6 +65,10 @@ export interface Task {
   reviewerId: string | null;
   reviewer: MemberSummary | null;
   reviewedAt: string | null;
+  groupId: string | null;
+  group: { id: string; name: string; color: string } | null;
+  subgroupId: string | null;
+  subgroup: { id: string; name: string } | null;
   deadline: string | null;
   requirePr: boolean;
   prUrl: string | null;
@@ -65,6 +94,7 @@ export interface WorkspaceData {
   leadInProgressCount: number;
   members: WorkspaceMember[];
   tags: Tag[];
+  groups: TaskGroup[];
 }
 
 export type NotificationType =

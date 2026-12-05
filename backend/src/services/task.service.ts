@@ -22,6 +22,19 @@ const taskInclude = {
       isActive: true,
     },
   },
+  group: {
+    select: {
+      id: true,
+      name: true,
+      color: true,
+    },
+  },
+  subgroup: {
+    select: {
+      id: true,
+      name: true,
+    },
+  },
   tags: {
     include: {
       tag: {
@@ -38,6 +51,8 @@ const taskInclude = {
 type TaskWithRelations = Awaited<ReturnType<typeof prisma.task.findUnique>> & {
   assignee: { id: string; name: string; isActive: boolean } | null;
   reviewer: { id: string; name: string; isActive: boolean } | null;
+  group: { id: string; name: string; color: string } | null;
+  subgroup: { id: string; name: string } | null;
   tags: Array<{ tag: { id: string; name: string; color: string } }>;
 };
 
@@ -70,6 +85,10 @@ function serializeTask(
     reviewerId: task.reviewerId,
     reviewer: task.reviewer ? { id: task.reviewer.id, name: task.reviewer.name } : null,
     reviewedAt: task.reviewedAt ? task.reviewedAt.toISOString() : null,
+    groupId: task.groupId,
+    group: task.group ? { id: task.group.id, name: task.group.name, color: task.group.color } : null,
+    subgroupId: task.subgroupId,
+    subgroup: task.subgroup ? { id: task.subgroup.id, name: task.subgroup.name } : null,
     deadline: task.deadline ? task.deadline.toISOString() : null,
     requirePr: task.requirePr,
     prUrl: task.prUrl,
@@ -121,6 +140,32 @@ export async function getTaskById(
   return serializeTask(task, { includeFullDescription: isUnlocked });
 }
 
+async function resolveTaskGroupAndSubgroup(
+  teamId: string,
+  groupId?: string | null,
+  subgroupId?: string | null
+) {
+  if (subgroupId) {
+    const sg = await prisma.taskSubgroup.findFirst({
+      where: { id: subgroupId, teamId },
+    });
+    if (!sg) {
+      throw new AppError('Указанная подгруппа не принадлежит этой команде', 400);
+    }
+    return { groupId: sg.groupId, subgroupId: sg.id };
+  }
+  if (groupId) {
+    const grp = await prisma.taskGroup.findFirst({
+      where: { id: groupId, teamId },
+    });
+    if (!grp) {
+      throw new AppError('Указанная группа не принадлежит этой команде', 400);
+    }
+    return { groupId: grp.id, subgroupId: null as string | null };
+  }
+  return { groupId: null as string | null, subgroupId: null as string | null };
+}
+
 export async function createTask(
   teamId: string,
   user: SessionPayload,
@@ -130,6 +175,8 @@ export async function createTask(
     fullDescription: string;
     tagIds: string[];
     assigneeId?: string | null;
+    groupId?: string | null;
+    subgroupId?: string | null;
     deadline?: string | null;
     requirePr: boolean;
     isPasswordProtected: boolean;
@@ -171,6 +218,9 @@ export async function createTask(
     }
   }
 
+  const { groupId: resolvedGroupId, subgroupId: resolvedSubgroupId } =
+    await resolveTaskGroupAndSubgroup(teamId, input.groupId, input.subgroupId);
+
   const passwordHash =
     input.isPasswordProtected && input.password
       ? await hashPassword(input.password)
@@ -185,6 +235,8 @@ export async function createTask(
       status: validAssigneeId || assignedToLead ? TaskStatus.ASSIGNED : TaskStatus.OPEN,
       assigneeId: validAssigneeId,
       assignedToLead,
+      groupId: resolvedGroupId,
+      subgroupId: resolvedSubgroupId,
       deadline: input.deadline ? new Date(input.deadline) : null,
       requirePr: input.requirePr,
       isPasswordProtected: input.isPasswordProtected,
@@ -225,6 +277,8 @@ export async function updateTask(
     fullDescription?: string;
     tagIds?: string[];
     assigneeId?: string | null;
+    groupId?: string | null;
+    subgroupId?: string | null;
     deadline?: string | null;
     requirePr?: boolean;
     isPasswordProtected?: boolean;
@@ -250,6 +304,16 @@ export async function updateTask(
   if (input.requirePr !== undefined) data.requirePr = input.requirePr;
   if (input.deadline !== undefined) {
     data.deadline = input.deadline ? new Date(input.deadline) : null;
+  }
+
+  if (input.groupId !== undefined || input.subgroupId !== undefined) {
+    const resolved = await resolveTaskGroupAndSubgroup(
+      existing.teamId,
+      input.groupId !== undefined ? input.groupId : existing.groupId,
+      input.subgroupId !== undefined ? input.subgroupId : (input.groupId === null ? null : existing.subgroupId)
+    );
+    data.groupId = resolved.groupId;
+    data.subgroupId = resolved.subgroupId;
   }
 
   if (input.assigneeId !== undefined) {

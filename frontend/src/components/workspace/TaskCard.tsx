@@ -10,6 +10,7 @@ import {
   ExternalLink,
   MessageSquareWarning,
   CheckCircle2,
+  Folder,
 } from 'lucide-react';
 import type { Task, UserRole } from '../../types';
 import { TagBadge } from '../ui/TagBadge';
@@ -108,6 +109,15 @@ export function TaskCard({
         </div>
 
         <div>
+          {task.group && (
+            <div className="inline-flex items-center gap-1 text-[11px] text-gray-500 mb-1 max-w-full">
+              <Folder className="w-3 h-3 shrink-0" style={{ color: task.group.color }} />
+              <span className="truncate">
+                {task.group.name}
+                {task.subgroup ? ` / ${task.subgroup.name}` : ''}
+              </span>
+            </div>
+          )}
           <h3
             className={`text-[15px] font-semibold leading-snug group-hover:text-[#2563EB] transition-colors ${
               isDone ? 'text-gray-500 line-through decoration-gray-400' : 'text-gray-900'

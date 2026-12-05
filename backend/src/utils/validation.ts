@@ -117,6 +117,53 @@ export const updateAnnouncementSchema = z.object({
   announcement: z.string().trim().max(500, 'Объявление не должно превышать 500 символов').nullable(),
 });
 
+export const createGroupSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Введите название группы')
+    .max(60, 'Название группы не должно превышать 60 символов'),
+  color: z
+    .string()
+    .regex(/^#[0-9A-Fa-f]{6}$/, 'Цвет должен быть в формате HEX')
+    .optional()
+    .default('#2563EB'),
+  assigneeId: z.string().nullable().optional(),
+});
+
+export const updateGroupSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Введите название группы')
+    .max(60, 'Название группы не должно превышать 60 символов')
+    .optional(),
+  color: z
+    .string()
+    .regex(/^#[0-9A-Fa-f]{6}$/, 'Цвет должен быть в формате HEX')
+    .optional(),
+  assigneeId: z.string().nullable().optional(),
+});
+
+export const createSubgroupSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Введите название подгруппы')
+    .max(60, 'Название подгруппы не должно превышать 60 символов'),
+  assigneeId: z.string().nullable().optional(),
+});
+
+export const updateSubgroupSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Введите название подгруппы')
+    .max(60, 'Название подгруппы не должно превышать 60 символов')
+    .optional(),
+  assigneeId: z.string().nullable().optional(),
+});
+
 export const createTagSchema = z.object({
   name: z
     .string()
@@ -142,6 +189,8 @@ export const createTaskSchema = z.object({
   fullDescription: z.string().max(25000, 'Описание слишком длинное').optional().default(''),
   tagIds: z.array(z.string()).max(3, 'Можно выбрать не более 3 тегов').optional().default([]),
   assigneeId: z.string().nullable().optional(),
+  groupId: z.string().nullable().optional(),
+  subgroupId: z.string().nullable().optional(),
   deadline: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)).nullable().optional(),
   requirePr: z.boolean().optional().default(false),
   isPasswordProtected: z.boolean().optional().default(false),
@@ -164,6 +213,8 @@ export const updateTaskSchema = z.object({
   fullDescription: z.string().max(25000, 'Описание слишком длинное').optional(),
   tagIds: z.array(z.string()).max(3, 'Можно выбрать не более 3 тегов').optional(),
   assigneeId: z.string().nullable().optional(),
+  groupId: z.string().nullable().optional(),
+  subgroupId: z.string().nullable().optional(),
   deadline: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)).nullable().optional(),
   requirePr: z.boolean().optional(),
   isPasswordProtected: z.boolean().optional(),

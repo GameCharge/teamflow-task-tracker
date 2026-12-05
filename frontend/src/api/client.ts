@@ -5,7 +5,9 @@ import type {
   BugReportStatus,
   Tag,
   Task,
+  TaskGroup,
   TaskStatus,
+  TaskSubgroup,
   TeamSummary,
   WorkspaceData,
   WorkspaceMember,
@@ -140,6 +142,56 @@ export const api = {
       method: 'DELETE',
     }),
 
+  // Groups & Subgroups
+  createGroup: (
+    teamId: string,
+    payload: { name: string; color: string; assigneeId: string | null }
+  ) =>
+    request<{ group: TaskGroup }>(`/teams/${teamId}/groups`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateGroup: (
+    teamId: string,
+    groupId: string,
+    payload: { name?: string; color?: string; assigneeId?: string | null }
+  ) =>
+    request<{ group: TaskGroup }>(`/teams/${teamId}/groups/${groupId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteGroup: (teamId: string, groupId: string) =>
+    request<{ success: boolean }>(`/teams/${teamId}/groups/${groupId}`, {
+      method: 'DELETE',
+    }),
+
+  createSubgroup: (
+    teamId: string,
+    groupId: string,
+    payload: { name: string; assigneeId: string | null }
+  ) =>
+    request<{ subgroup: TaskSubgroup }>(`/teams/${teamId}/groups/${groupId}/subgroups`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateSubgroup: (
+    teamId: string,
+    subgroupId: string,
+    payload: { name?: string; assigneeId?: string | null }
+  ) =>
+    request<{ subgroup: TaskSubgroup }>(`/teams/${teamId}/subgroups/${subgroupId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteSubgroup: (teamId: string, subgroupId: string) =>
+    request<{ success: boolean }>(`/teams/${teamId}/subgroups/${subgroupId}`, {
+      method: 'DELETE',
+    }),
+
   // Tasks
   listTasks: (teamId: string, memberId?: string) => {
     const query = memberId ? `?memberId=${encodeURIComponent(memberId)}` : '';
@@ -163,6 +215,8 @@ export const api = {
       fullDescription: string;
       tagIds: string[];
       assigneeId: string | null;
+      groupId?: string | null;
+      subgroupId?: string | null;
       deadline: string | null;
       requirePr: boolean;
       isPasswordProtected: boolean;
@@ -182,6 +236,8 @@ export const api = {
       fullDescription?: string;
       tagIds?: string[];
       assigneeId?: string | null;
+      groupId?: string | null;
+      subgroupId?: string | null;
       deadline?: string | null;
       requirePr?: boolean;
       isPasswordProtected?: boolean;

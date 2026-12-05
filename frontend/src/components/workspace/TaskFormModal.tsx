@@ -16,7 +16,7 @@ import {
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { api, ApiError } from '../../api/client';
-import type { Tag, Task, UserRole, WorkspaceMember } from '../../types';
+import type { Tag, Task, TaskGroup, UserRole, WorkspaceMember } from '../../types';
 import { getQuickDeadlineDate, toDateInputValue } from '../../utils/date';
 import { useToast } from '../../context/ToastContext';
 import { useI18n } from '../../context/LanguageContext';
@@ -29,6 +29,9 @@ interface TaskFormModalProps {
   currentMemberId: string | null;
   members: WorkspaceMember[];
   tags: Tag[];
+  groups: TaskGroup[];
+  initialGroupId?: string | null;
+  initialSubgroupId?: string | null;
   editingTask: Task | null;
   onClose: () => void;
   onSaved: (task: Task, isEdit: boolean) => void;
@@ -53,6 +56,9 @@ export function TaskFormModal({
   currentMemberId,
   members,
   tags,
+  groups,
+  initialGroupId = null,
+  initialSubgroupId = null,
   editingTask,
   onClose,
   onSaved,
@@ -69,6 +75,8 @@ export function TaskFormModal({
   const [mdTab, setMdTab] = useState<'write' | 'preview'>('write');
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [assigneeId, setAssigneeId] = useState<string>('');
+  const [groupId, setGroupId] = useState<string>('');
+  const [subgroupId, setSubgroupId] = useState<string>('');
   const [deadline, setDeadline] = useState<string>('');
   const [requirePr, setRequirePr] = useState(false);
   const [isPasswordProtected, setIsPasswordProtected] = useState(false);
@@ -183,6 +191,8 @@ export function TaskFormModal({
       setFullDescription(editingTask.fullDescription ?? '');
       setSelectedTagIds(editingTask.tags.map((t) => t.id));
       setAssigneeId(editingTask.assigneeId ?? '');
+      setGroupId(editingTask.groupId ?? '');
+      setSubgroupId(editingTask.subgroupId ?? '');
       setDeadline(editingTask.deadline ? toDateInputValue(new Date(editingTask.deadline)) : '');
       setRequirePr(editingTask.requirePr);
       setIsPasswordProtected(editingTask.isPasswordProtected);
@@ -192,7 +202,15 @@ export function TaskFormModal({
       setShortDescription('');
       setFullDescription('');
       setSelectedTagIds([]);
-      setAssigneeId(isMember && currentMemberId ? currentMemberId : '');
+      const initGrp = initialGroupId ? groups.find((g) => g.id === initialGroupId) : undefined;
+      const initSg =
+        initGrp && initialSubgroupId
+          ? initGrp.subgroups.find((sg) => sg.id === initialSubgroupId)
+          : undefined;
+      const suggestedAssignee = initSg?.assigneeId || initGrp?.assigneeId || '';
+      setAssigneeId(isMember && currentMemberId ? currentMemberId : suggestedAssignee);
+      setGroupId(initialGroupId ?? '');
+      setSubgroupId(initialSubgroupId ?? '');
       setDeadline('');
       setRequirePr(false);
       setIsPasswordProtected(false);
@@ -202,7 +220,7 @@ export function TaskFormModal({
     setShowNewTag(false);
     setNewTagName('');
     setError(null);
-  }, [open, editingTask, isMember, currentMemberId]);
+  }, [open, editingTask, isMember, currentMemberId, initialGroupId, initialSubgroupId, groups]);
 
   const toggleTag = (tagId: string) => {
     setSelectedTagIds((prev) => {
@@ -261,6 +279,8 @@ export function TaskFormModal({
         fullDescription,
         tagIds: selectedTagIds,
         assigneeId: assigneeId || null,
+        groupId: groupId || null,
+        subgroupId: subgroupId || null,
         deadline: deadline ? new Date(`${deadline}T18:00:00`).toISOString() : null,
         requirePr,
         isPasswordProtected,
@@ -532,6 +552,64 @@ export function TaskFormModal({
             </div>
           )}
         </div>
+
+        {/* Group & Subgroup selectors */}
+        {groups.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-gray-700 mb-1">
+                {t('groupLabel')}
+              </label>
+              <select
+                value={groupId}
+                onChange={(e) => {
+                  const nextGid = e.target.value;
+                  setGroupId(nextGid);
+                  setSubgroupId('');
+                  if (!isEdit && !isMember && nextGid) {
+                    const grp = groups.find((g) => g.id === nextGid);
+                    if (grp?.assigneeId) setAssigneeId(grp.assigneeId);
+                  }
+                }}
+                className="w-full h-9 px-3 rounded-lg border border-gray-200 text-sm bg-white focus:border-[#2563EB] focus:outline-none"
+              >
+                <option value="">{t('noGroupOption')}</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name} {g.assignee ? `(${g.assignee.name})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-gray-700 mb-1">
+                {t('subgroupLabel')}
+              </label>
+              <select
+                value={subgroupId}
+                disabled={!groupId}
+                onChange={(e) => {
+                  const nextSgid = e.target.value;
+                  setSubgroupId(nextSgid);
+                  if (!isEdit && !isMember && nextSgid) {
+                    const grp = groups.find((g) => g.id === groupId);
+                    const sg = grp?.subgroups.find((s) => s.id === nextSgid);
+                    if (sg?.assigneeId) setAssigneeId(sg.assigneeId);
+                  }
+                }}
+                className="w-full h-9 px-3 rounded-lg border border-gray-200 text-sm bg-white focus:border-[#2563EB] focus:outline-none disabled:opacity-50"
+              >
+                <option value="">{t('noSubgroupOption')}</option>
+                {(groups.find((g) => g.id === groupId)?.subgroups ?? []).map((sg) => (
+                  <option key={sg.id} value={sg.id}>
+                    {sg.name} {sg.assignee ? `(${sg.assignee.name})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
 
         {/* 5 & 6. Assignee + Deadline */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

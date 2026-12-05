@@ -46,6 +46,8 @@ model Team {
   tags          Tag[]
   notifications Notification[]
   bugReports    BugReport[]
+  groups        TaskGroup[]
+  subgroups     TaskSubgroup[]
 }
 
 model Member {
@@ -56,9 +58,11 @@ model Member {
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
 
-  team          Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  tasks         Task[] @relation("TaskAssignee")
-  reviewedTasks Task[] @relation("TaskReviewer")
+  team              Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  tasks             Task[]         @relation("TaskAssignee")
+  reviewedTasks     Task[]         @relation("TaskReviewer")
+  assignedGroups    TaskGroup[]    @relation("GroupAssignee")
+  assignedSubgroups TaskSubgroup[] @relation("SubgroupAssignee")
 
   @@unique([teamId, name])
   @@index([teamId])
@@ -91,6 +95,8 @@ model Task {
   assignedToLead      Boolean    @default(false)
   reviewerId          String?
   reviewedAt          DateTime?
+  groupId             String?
+  subgroupId          String?
   deadline            DateTime?
   requirePr           Boolean    @default(false)
   prUrl               String?
@@ -99,14 +105,55 @@ model Task {
   createdAt           DateTime   @default(now())
   updatedAt           DateTime   @updatedAt
 
-  team     Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  assignee Member?   @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
-  reviewer Member?   @relation("TaskReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  team     Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  assignee Member?       @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  reviewer Member?       @relation("TaskReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  group    TaskGroup?    @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  subgroup TaskSubgroup? @relation(fields: [subgroupId], references: [id], onDelete: SetNull)
   tags     TaskTag[]
 
   @@index([teamId])
   @@index([assigneeId])
   @@index([reviewerId])
+  @@index([groupId])
+  @@index([subgroupId])
+}
+
+model TaskGroup {
+  id             String   @id @default(cuid())
+  teamId         String
+  name           String
+  color          String   @default("#2563EB")
+  assigneeId     String?
+  assignedToLead Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  team      Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  assignee  Member?        @relation("GroupAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  subgroups TaskSubgroup[]
+  tasks     Task[]
+
+  @@index([teamId])
+}
+
+model TaskSubgroup {
+  id             String   @id @default(cuid())
+  teamId         String
+  groupId        String
+  name           String
+  assigneeId     String?
+  assignedToLead Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  team     Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  group    TaskGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  assignee Member?   @relation("SubgroupAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  tasks    Task[]
+
+  @@index([teamId])
+  @@index([groupId])
 }
 
 model TaskTag {

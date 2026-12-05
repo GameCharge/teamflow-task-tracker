@@ -4,6 +4,7 @@ import {
   LogOut,
   Users,
   Tag as TagIcon,
+  FolderKanban,
   Shield,
   User as UserIcon,
   ChevronDown,
@@ -32,6 +33,7 @@ interface WorkspaceHeaderProps {
   onCreateTask: () => void;
   onManageMembers: () => void;
   onManageTags: () => void;
+  onManageGroups: () => void;
   onLogout: () => void;
   onMarkAllNotificationsRead: () => void;
   onSelectNotification: (notification: AppNotification) => void;
@@ -54,6 +56,7 @@ export function WorkspaceHeader({
   onCreateTask,
   onManageMembers,
   onManageTags,
+  onManageGroups,
   onLogout,
   onMarkAllNotificationsRead,
   onSelectNotification,
@@ -180,6 +183,10 @@ export function WorkspaceHeader({
 
             {isLead && (
               <>
+                <Button variant="secondary" size="sm" onClick={onManageGroups} title={t('groupsBtn')}>
+                  <FolderKanban className="w-3.5 h-3.5" />
+                  <span className="hidden lg:inline">{t('groupsBtn')}</span>
+                </Button>
                 <Button variant="secondary" size="sm" onClick={onManageTags} title={t('tagsBtn')}>
                   <TagIcon className="w-3.5 h-3.5" />
                   <span className="hidden lg:inline">{t('tagsBtn')}</span>
