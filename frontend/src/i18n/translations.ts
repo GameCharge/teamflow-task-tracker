@@ -308,6 +308,9 @@ export const translations = {
     containerPrApprovedBadge: 'PR одобрен',
     containerPrInReviewBadge: 'PR на ревью',
     reviewCommentLabel: 'Комментарий ревьюера (доработка)',
+    groupStatusWaiting: 'Ожидает',
+    groupStatusInProgress: 'В работе',
+    groupStatusDone: 'Выполнена',
 
     // MCP Integration
     mcpBtn: 'MCP',
@@ -632,6 +635,9 @@ export const translations = {
     containerPrApprovedBadge: 'PR approved',
     containerPrInReviewBadge: 'PR in review',
     reviewCommentLabel: 'Reviewer feedback (changes requested)',
+    groupStatusWaiting: 'Waiting',
+    groupStatusInProgress: 'In progress',
+    groupStatusDone: 'Completed',
 
     // MCP Integration
     mcpBtn: 'MCP',

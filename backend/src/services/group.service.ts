@@ -42,6 +42,55 @@ function serializeAssignee(
   };
 }
 
+export type GroupComputedStatus = 'WAITING' | 'IN_PROGRESS' | 'DONE';
+
+function computeGroupStatus(
+  group: {
+    status: TaskStatus;
+    requirePr: boolean;
+    subgroups: Array<{ id: string; status: TaskStatus; requirePr: boolean }>;
+    tasks: Array<{ status: TaskStatus; subgroupId: string | null }>;
+  }
+): GroupComputedStatus {
+  const hasSubgroups = group.subgroups.length > 0;
+
+  // 1. DONE: all subgroups inside have PR approved (or all inner tasks done if subgroup doesn't require PR),
+  //    or if group has no subgroups, all its tasks are done (or group PR itself is approved).
+  if (group.status === TaskStatus.DONE) {
+    return 'DONE';
+  }
+  if (hasSubgroups) {
+    const allSubgroupsDone = group.subgroups.every((sg) => {
+      if (sg.requirePr) return sg.status === TaskStatus.DONE;
+      const sgTasks = group.tasks.filter((t) => t.subgroupId === sg.id);
+      return sg.status === TaskStatus.DONE || (sgTasks.length > 0 && sgTasks.every((t) => t.status === TaskStatus.DONE));
+    });
+    if (allSubgroupsDone) {
+      return 'DONE';
+    }
+  } else if (group.tasks.length > 0 && group.tasks.every((t) => t.status === TaskStatus.DONE)) {
+    return 'DONE';
+  }
+
+  // 2. IN_PROGRESS: at least one task in any subgroup (or directly in the group) is IN_PROGRESS, IN_REVIEW, or DONE,
+  //    or at least one subgroup is IN_REVIEW / DONE.
+  const hasStartedTask = group.tasks.some(
+    (t) =>
+      t.status === TaskStatus.IN_PROGRESS ||
+      t.status === TaskStatus.IN_REVIEW ||
+      t.status === TaskStatus.DONE
+  );
+  const hasStartedSubgroup = group.subgroups.some(
+    (sg) => sg.status === TaskStatus.IN_REVIEW || sg.status === TaskStatus.DONE
+  );
+  if (hasStartedTask || hasStartedSubgroup || group.status === TaskStatus.IN_REVIEW) {
+    return 'IN_PROGRESS';
+  }
+
+  // 3. WAITING: group exists, no work has started yet.
+  return 'WAITING';
+}
+
 export async function listTeamGroups(teamId: string) {
   const groups = await prisma.taskGroup.findMany({
     where: { teamId },
@@ -49,6 +98,7 @@ export async function listTeamGroups(teamId: string) {
     include: {
       assignee: { select: { id: true, name: true } },
       reviewer: { select: { id: true, name: true } },
+      tasks: { select: { status: true, subgroupId: true } },
       _count: { select: { tasks: true } },
       subgroups: {
         orderBy: { createdAt: 'asc' },
@@ -69,6 +119,7 @@ export async function listTeamGroups(teamId: string) {
     fullDescription: g.fullDescription,
     requirePr: g.requirePr,
     status: g.status,
+    computedStatus: computeGroupStatus(g),
     prUrl: g.prUrl,
     reviewerId: g.reviewerId,
     reviewer: g.reviewer ? { id: g.reviewer.id, name: g.reviewer.name } : null,

@@ -2,6 +2,8 @@ export type UserRole = 'LEAD' | 'MEMBER';
 
 export type TaskStatus = 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
 
+export type GroupComputedStatus = 'WAITING' | 'IN_PROGRESS' | 'DONE';
+
 export interface MemberSummary {
   id: string;
   name: string;
@@ -37,6 +39,7 @@ export interface TaskSubgroup {
   fullDescription: string;
   requirePr: boolean;
   status: TaskStatus;
+  computedStatus?: GroupComputedStatus;
   prUrl: string | null;
   reviewerId: string | null;
   reviewer: MemberSummary | null;
@@ -57,6 +60,7 @@ export interface TaskGroup {
   fullDescription: string;
   requirePr: boolean;
   status: TaskStatus;
+  computedStatus?: GroupComputedStatus;
   prUrl: string | null;
   reviewerId: string | null;
   reviewer: MemberSummary | null;

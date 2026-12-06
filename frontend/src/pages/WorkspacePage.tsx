@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import { syncWebPushSubscription } from '../utils/push';
+import { getGroupComputedStatus } from '../utils/groupStatus';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useI18n } from '../context/LanguageContext';
@@ -960,8 +961,15 @@ export function WorkspacePage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                  {commonGroups.map((group) => {
+                  {[...commonGroups]
+                    .sort((a, b) => {
+                      const aDone = getGroupComputedStatus(a, tasks) === 'DONE' ? 1 : 0;
+                      const bDone = getGroupComputedStatus(b, tasks) === 'DONE' ? 1 : 0;
+                      return aDone - bDone;
+                    })
+                    .map((group) => {
                     const st = groupTaskStats.get(group.id) ?? { total: 0, done: 0 };
+                    const groupStatus = getGroupComputedStatus(group, tasks);
                     return (
                       <ContainerCard
                         key={group.id}
@@ -972,6 +980,7 @@ export function WorkspacePage() {
                         assigneeName={null}
                         requirePr={group.requirePr}
                         status={group.status}
+                        groupStatus={groupStatus}
                         reviewComment={group.reviewComment}
                         subgroupsCount={group.subgroups.length}
                         totalTasks={st.total}
@@ -1060,8 +1069,15 @@ export function WorkspacePage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                  {assignedGroups.map((group) => {
+                  {[...assignedGroups]
+                    .sort((a, b) => {
+                      const aDone = getGroupComputedStatus(a, tasks) === 'DONE' ? 1 : 0;
+                      const bDone = getGroupComputedStatus(b, tasks) === 'DONE' ? 1 : 0;
+                      return aDone - bDone;
+                    })
+                    .map((group) => {
                     const st = groupTaskStats.get(group.id) ?? { total: 0, done: 0 };
+                    const groupStatus = getGroupComputedStatus(group, tasks);
                     return (
                       <ContainerCard
                         key={group.id}
@@ -1072,6 +1088,7 @@ export function WorkspacePage() {
                         assigneeName={group.assignee?.name ?? null}
                         requirePr={group.requirePr}
                         status={group.status}
+                        groupStatus={groupStatus}
                         reviewComment={group.reviewComment}
                         subgroupsCount={group.subgroups.length}
                         totalTasks={st.total}

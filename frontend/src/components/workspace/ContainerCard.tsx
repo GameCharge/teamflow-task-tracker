@@ -8,7 +8,7 @@ import {
   Layers,
   MessageSquareWarning,
 } from 'lucide-react';
-import type { TaskStatus } from '../../types';
+import type { GroupComputedStatus, TaskStatus } from '../../types';
 import { useI18n } from '../../context/LanguageContext';
 
 interface ContainerCardProps {
@@ -19,6 +19,7 @@ interface ContainerCardProps {
   assigneeName?: string | null;
   requirePr?: boolean;
   status?: TaskStatus;
+  groupStatus?: GroupComputedStatus;
   reviewComment?: string | null;
   subgroupsCount?: number;
   totalTasks: number;
@@ -34,6 +35,7 @@ export function ContainerCard({
   assigneeName,
   requirePr,
   status = 'OPEN',
+  groupStatus,
   reviewComment,
   subgroupsCount,
   totalTasks,
@@ -43,8 +45,28 @@ export function ContainerCard({
   const { t } = useI18n();
   const progress = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
   const allTasksDone = totalTasks > 0 && doneTasks === totalTasks;
-  const isCompleted = requirePr ? status === 'DONE' : allTasksDone;
+  const isCompleted =
+    kind === 'group' && groupStatus
+      ? groupStatus === 'DONE'
+      : requirePr
+        ? status === 'DONE'
+        : allTasksDone;
   const isInReview = status === 'IN_REVIEW';
+
+  const groupStatusBadge: Record<GroupComputedStatus, { text: string; className: string }> = {
+    WAITING: {
+      text: t('groupStatusWaiting'),
+      className: 'bg-gray-100 text-gray-600 border-gray-200',
+    },
+    IN_PROGRESS: {
+      text: t('groupStatusInProgress'),
+      className: 'bg-amber-50 text-amber-700 border-amber-200',
+    },
+    DONE: {
+      text: t('groupStatusDone'),
+      className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    },
+  };
 
   return (
     <article
@@ -75,6 +97,14 @@ export function ContainerCard({
               )}
               {kind === 'group' ? t('groupBadge') : t('subgroupBadge')}
             </span>
+
+            {kind === 'group' && groupStatus && (
+              <span
+                className={`inline-flex items-center px-1.5 py-0.5 rounded-md border text-[11px] font-medium ${groupStatusBadge[groupStatus].className}`}
+              >
+                {groupStatusBadge[groupStatus].text}
+              </span>
+            )}
 
             {isInReview ? (
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-purple-100 text-purple-800 border border-purple-300 text-[11px] font-medium">

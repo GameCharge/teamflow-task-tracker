@@ -25,6 +25,7 @@ import { ContainerCard } from './ContainerCard';
 import { TaskCard } from './TaskCard';
 import type { ContainerPrTarget } from './PrConfirmModal';
 import { useI18n } from '../../context/LanguageContext';
+import { getGroupComputedStatus } from '../../utils/groupStatus';
 
 interface ContainerViewProps {
   group: TaskGroup;
@@ -141,6 +142,25 @@ export function ContainerView({
 
   const totalHere = isSubgroupLevel ? rawTasks.length : groupTotalTasks;
   const doneHere = isSubgroupLevel ? completedCount : groupDoneTasks;
+  const groupComputedStatus = useMemo(
+    () => getGroupComputedStatus(group, allTasks),
+    [group, allTasks]
+  );
+
+  const groupStatusBadge = {
+    WAITING: {
+      text: t('groupStatusWaiting'),
+      className: 'bg-gray-100 text-gray-600 border-gray-200',
+    },
+    IN_PROGRESS: {
+      text: t('groupStatusInProgress'),
+      className: 'bg-amber-50 text-amber-700 border-amber-200',
+    },
+    DONE: {
+      text: t('groupStatusDone'),
+      className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    },
+  }[groupComputedStatus];
 
   return (
     <div className="space-y-6">
@@ -201,6 +221,14 @@ export function ContainerView({
                 )}
                 {isSubgroupLevel ? t('subgroupBadge') : t('groupBadge')}
               </span>
+
+              {!isSubgroupLevel && (
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${groupStatusBadge.className}`}
+                >
+                  {groupStatusBadge.text}
+                </span>
+              )}
 
               {activeContainer.status === 'IN_REVIEW' ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-purple-100 text-purple-800 border border-purple-300">

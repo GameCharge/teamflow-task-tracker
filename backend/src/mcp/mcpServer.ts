@@ -97,6 +97,7 @@ export function createOneWayMcpServer(user: SessionPayload): McpServer {
               assignee: g.assignee,
               requirePr: g.requirePr,
               status: g.status,
+              computedStatus: g.computedStatus,
               prUrl: g.prUrl,
               reviewer: g.reviewer,
               stats: groupStats.get(g.id) ?? { total: 0, done: 0, inProgress: 0 },
