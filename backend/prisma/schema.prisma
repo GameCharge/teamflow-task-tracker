@@ -100,10 +100,12 @@ model Task {
   status              TaskStatus @default(OPEN)
   assigneeId          String?
   assignedToLead      Boolean    @default(false)
-  reviewerId          String?
-  reviewedAt          DateTime?
-  reviewComment       String?
-  groupId             String?
+  reviewerId            String?
+  reviewedAt            DateTime?
+  reviewComment         String?
+  prSubmittedByRole     String?
+  prSubmittedByMemberId String?
+  groupId               String?
   subgroupId          String?
   deadline            DateTime?
   requirePr           Boolean    @default(false)
@@ -135,11 +137,13 @@ model TaskGroup {
   fullDescription  String     @default("")
   requirePr        Boolean    @default(false)
   status           TaskStatus @default(OPEN)
-  prUrl            String?
-  reviewerId       String?
-  reviewedAt       DateTime?
-  reviewComment    String?
-  color            String     @default("#2563EB")
+  prUrl                 String?
+  reviewerId            String?
+  reviewedAt            DateTime?
+  reviewComment         String?
+  prSubmittedByRole     String?
+  prSubmittedByMemberId String?
+  color                 String     @default("#2563EB")
   assigneeId       String?
   assignedToLead   Boolean    @default(false)
   createdAt        DateTime   @default(now())
@@ -163,11 +167,13 @@ model TaskSubgroup {
   fullDescription  String     @default("")
   requirePr        Boolean    @default(false)
   status           TaskStatus @default(OPEN)
-  prUrl            String?
-  reviewerId       String?
-  reviewedAt       DateTime?
-  reviewComment    String?
-  assigneeId       String?
+  prUrl                 String?
+  reviewerId            String?
+  reviewedAt            DateTime?
+  reviewComment         String?
+  prSubmittedByRole     String?
+  prSubmittedByMemberId String?
+  assigneeId            String?
   assignedToLead   Boolean    @default(false)
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt

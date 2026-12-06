@@ -230,7 +230,14 @@ export function ContainerView({
                 </span>
               )}
 
-              {activeContainer.status === 'IN_REVIEW' ? (
+              {activeContainer.reviewComment &&
+              activeContainer.status !== 'DONE' &&
+              activeContainer.status !== 'IN_REVIEW' ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-300">
+                  <MessageSquareWarning className="w-3.5 h-3.5 text-amber-700" />
+                  {t('changesRequestedBadge')}
+                </span>
+              ) : activeContainer.status === 'IN_REVIEW' ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-purple-100 text-purple-800 border border-purple-300">
                   <GitPullRequest className="w-3.5 h-3.5" />
                   {t('containerPrInReviewBadge')}

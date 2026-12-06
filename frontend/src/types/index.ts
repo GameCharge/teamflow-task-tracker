@@ -45,6 +45,8 @@ export interface TaskSubgroup {
   reviewer: MemberSummary | null;
   reviewedAt: string | null;
   reviewComment: string | null;
+  prSubmittedByRole?: string | null;
+  prSubmittedByMemberId?: string | null;
   assigneeId: string | null;
   assignedToLead: boolean;
   assignee: MemberSummary | null;
@@ -66,6 +68,8 @@ export interface TaskGroup {
   reviewer: MemberSummary | null;
   reviewedAt: string | null;
   reviewComment: string | null;
+  prSubmittedByRole?: string | null;
+  prSubmittedByMemberId?: string | null;
   color: string;
   assigneeId: string | null;
   assignedToLead: boolean;
@@ -89,6 +93,7 @@ export interface ReviewContainerItem {
   assignee: MemberSummary | null;
   reviewerId: string | null;
   reviewer: MemberSummary | null;
+  reviewComment?: string | null;
   totalTasks: number;
   doneTasks: number;
 }
@@ -108,6 +113,8 @@ export interface Task {
   reviewer: MemberSummary | null;
   reviewedAt: string | null;
   reviewComment: string | null;
+  prSubmittedByRole?: string | null;
+  prSubmittedByMemberId?: string | null;
   groupId: string | null;
   group: { id: string; name: string; color: string } | null;
   subgroupId: string | null;

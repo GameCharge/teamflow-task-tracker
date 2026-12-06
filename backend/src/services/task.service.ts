@@ -57,6 +57,7 @@ type TaskWithRelations = Awaited<ReturnType<typeof prisma.task.findUnique>> & {
 };
 
 const LEAD_ASSIGNEE_ID = '__LEAD__';
+const DEFAULT_CHANGES_COMMENT = 'Причина отправления на доработку находится в комментариях к PR';
 
 function serializeTask(
   task: NonNullable<TaskWithRelations>,
@@ -86,6 +87,8 @@ function serializeTask(
     reviewer: task.reviewer ? { id: task.reviewer.id, name: task.reviewer.name } : null,
     reviewedAt: task.reviewedAt ? task.reviewedAt.toISOString() : null,
     reviewComment: task.reviewComment,
+    prSubmittedByRole: task.prSubmittedByRole,
+    prSubmittedByMemberId: task.prSubmittedByMemberId,
     groupId: task.groupId,
     group: task.group ? { id: task.group.id, name: task.group.name, color: task.group.color } : null,
     subgroupId: task.subgroupId,
@@ -556,9 +559,15 @@ export async function updateTaskStatus(
     data: {
       status: nextStatus,
       prUrl: finalPrUrl,
-      ...(nextStatus === TaskStatus.IN_REVIEW || nextStatus === TaskStatus.DONE
-        ? { reviewComment: null }
-        : {}),
+      ...(nextStatus === TaskStatus.IN_REVIEW
+        ? {
+            reviewComment: null,
+            prSubmittedByRole: user.role,
+            prSubmittedByMemberId: user.role === 'MEMBER' ? (user.memberId ?? null) : null,
+          }
+        : nextStatus === TaskStatus.DONE
+          ? { reviewComment: null }
+          : {}),
     },
     include: taskInclude,
   });
@@ -730,13 +739,13 @@ export async function requestReviewChanges(
     throw new AppError('Вернуть PR на доработку может только назначенный ревьюер или тимлид', 403);
   }
 
-  const cleanedComment = comment?.trim() || null;
+  const finalComment = comment?.trim() || DEFAULT_CHANGES_COMMENT;
 
   const updated = await prisma.task.update({
     where: { id: taskId },
     data: {
       status: TaskStatus.IN_PROGRESS,
-      reviewComment: cleanedComment,
+      reviewComment: finalComment,
     },
     include: taskInclude,
   });
@@ -745,19 +754,40 @@ export async function requestReviewChanges(
   emitToTeam(task.teamId, 'task:updated', serialized);
   emitToTeam(task.teamId, 'team:updated', { teamId: task.teamId });
 
-  if (task.assigneeId) {
-    const reviewerName = user.role === 'LEAD' ? 'Тимлид' : (user.memberName ?? 'Ревьюер');
+  const reviewerName = user.role === 'LEAD' ? 'Тимлид' : (user.memberName ?? 'Ревьюер');
+  const message = `${reviewerName} вернул(а) PR на доработку: ${finalComment}`;
+
+  const memberTargets = new Set<string>();
+  if (task.assigneeId) memberTargets.add(task.assigneeId);
+  if (task.prSubmittedByRole === 'MEMBER' && task.prSubmittedByMemberId) {
+    memberTargets.add(task.prSubmittedByMemberId);
+  }
+
+  for (const targetMemberId of memberTargets) {
     await createAndEmitNotification({
       teamId: task.teamId,
       type: NotificationType.PR_CHANGES_REQUESTED,
       targetRole: 'MEMBER',
-      targetMemberId: task.assigneeId,
+      targetMemberId,
       senderName: reviewerName,
       taskId: updated.id,
       taskTitle: updated.title,
-      message: comment
-        ? `${reviewerName} вернул(а) PR на доработку: ${comment}`
-        : `${reviewerName} вернул(а) PR на доработку`,
+      message,
+    });
+  }
+
+  if (
+    (task.assignedToLead || task.prSubmittedByRole === 'LEAD') &&
+    user.role !== 'LEAD'
+  ) {
+    await createAndEmitNotification({
+      teamId: task.teamId,
+      type: NotificationType.PR_CHANGES_REQUESTED,
+      targetRole: 'LEAD',
+      senderName: reviewerName,
+      taskId: updated.id,
+      taskTitle: updated.title,
+      message,
     });
   }
 

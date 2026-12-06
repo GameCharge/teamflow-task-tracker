@@ -7,6 +7,7 @@ import { isValidHttpUrl } from '../utils/validation';
 import { createAndEmitNotification } from './notification.service';
 
 const LEAD_ASSIGNEE_ID = '__LEAD__';
+const DEFAULT_CHANGES_COMMENT = 'Причина отправления на доработку находится в комментариях к PR';
 
 async function resolveAssignee(teamId: string, assigneeId?: string | null) {
   if (!assigneeId) {
@@ -125,6 +126,8 @@ export async function listTeamGroups(teamId: string) {
     reviewer: g.reviewer ? { id: g.reviewer.id, name: g.reviewer.name } : null,
     reviewedAt: g.reviewedAt ? g.reviewedAt.toISOString() : null,
     reviewComment: g.reviewComment,
+    prSubmittedByRole: g.prSubmittedByRole,
+    prSubmittedByMemberId: g.prSubmittedByMemberId,
     color: g.color,
     ...serializeAssignee(g.assignedToLead, g.assignee),
     tasksCount: g._count.tasks,
@@ -143,6 +146,8 @@ export async function listTeamGroups(teamId: string) {
       reviewer: sg.reviewer ? { id: sg.reviewer.id, name: sg.reviewer.name } : null,
       reviewedAt: sg.reviewedAt ? sg.reviewedAt.toISOString() : null,
       reviewComment: sg.reviewComment,
+      prSubmittedByRole: sg.prSubmittedByRole,
+      prSubmittedByMemberId: sg.prSubmittedByMemberId,
       ...serializeAssignee(sg.assignedToLead, sg.assignee),
       tasksCount: sg._count.tasks,
       createdAt: sg.createdAt.toISOString(),
@@ -554,6 +559,8 @@ export async function submitContainerPr(
         prUrl: trimmedUrl,
         status: TaskStatus.IN_REVIEW,
         reviewComment: null,
+        prSubmittedByRole: user.role,
+        prSubmittedByMemberId: user.role === 'MEMBER' ? (user.memberId ?? null) : null,
       },
       include: {
         assignee: { select: { id: true, name: true } },
@@ -604,6 +611,8 @@ export async function submitContainerPr(
       prUrl: trimmedUrl,
       status: TaskStatus.IN_REVIEW,
       reviewComment: null,
+      prSubmittedByRole: user.role,
+      prSubmittedByMemberId: user.role === 'MEMBER' ? (user.memberId ?? null) : null,
     },
     include: {
       assignee: { select: { id: true, name: true } },
@@ -797,6 +806,9 @@ export async function requestContainerChanges(
 ) {
   let targetName = '';
   let ownerAssigneeId: string | null = null;
+  let ownerAssignedToLead = false;
+  let submittedByRole: string | null = null;
+  let submittedByMemberId: string | null = null;
   let currentReviewerId: string | null = null;
   let currentStatus: TaskStatus = TaskStatus.OPEN;
 
@@ -805,16 +817,22 @@ export async function requestContainerChanges(
     if (!group) throw new AppError('Группа не найдена', 404, 'GROUP_NOT_FOUND');
     targetName = group.name;
     ownerAssigneeId = group.assigneeId;
+    ownerAssignedToLead = group.assignedToLead;
+    submittedByRole = group.prSubmittedByRole;
+    submittedByMemberId = group.prSubmittedByMemberId;
     currentReviewerId = group.reviewerId;
     currentStatus = group.status;
   } else {
     const subgroup = await prisma.taskSubgroup.findFirst({
       where: { id, teamId },
-      include: { group: { select: { assigneeId: true } } },
+      include: { group: { select: { assigneeId: true, assignedToLead: true } } },
     });
     if (!subgroup) throw new AppError('Подгруппа не найдена', 404, 'SUBGROUP_NOT_FOUND');
     targetName = subgroup.name;
     ownerAssigneeId = subgroup.assigneeId ?? subgroup.group.assigneeId;
+    ownerAssignedToLead = subgroup.assignedToLead || (!subgroup.assigneeId && subgroup.group.assignedToLead);
+    submittedByRole = subgroup.prSubmittedByRole;
+    submittedByMemberId = subgroup.prSubmittedByMemberId;
     currentReviewerId = subgroup.reviewerId;
     currentStatus = subgroup.status;
   }
@@ -832,17 +850,17 @@ export async function requestContainerChanges(
     }
   }
 
-  const cleanedComment = comment?.trim() || null;
+  const finalComment = comment?.trim() || DEFAULT_CHANGES_COMMENT;
 
   if (kind === 'group') {
     await prisma.taskGroup.update({
       where: { id },
-      data: { status: TaskStatus.OPEN, reviewerId: null, reviewComment: cleanedComment },
+      data: { status: TaskStatus.OPEN, reviewerId: null, reviewComment: finalComment },
     });
   } else {
     await prisma.taskSubgroup.update({
       where: { id },
-      data: { status: TaskStatus.OPEN, reviewerId: null, reviewComment: cleanedComment },
+      data: { status: TaskStatus.OPEN, reviewerId: null, reviewComment: finalComment },
     });
   }
 
@@ -850,16 +868,47 @@ export async function requestContainerChanges(
 
   const reviewerName = user.role === 'LEAD' ? 'Тимлид' : (user.memberName ?? 'Ревьюер');
   const label = kind === 'group' ? 'группы' : 'подгруппы';
-  const details = comment?.trim() ? `: ${comment.trim()}` : '';
-  if (ownerAssigneeId) {
+  const message = `${reviewerName} вернул(а) PR ${label} «${targetName}» на доработку: ${finalComment}`;
+
+  const memberTargets = new Set<string>();
+  if (ownerAssigneeId) memberTargets.add(ownerAssigneeId);
+  if (submittedByRole === 'MEMBER' && submittedByMemberId) {
+    memberTargets.add(submittedByMemberId);
+  }
+
+  // Fallback for common groups/subgroups: notify members who worked on inner tasks
+  if (memberTargets.size === 0 && !ownerAssignedToLead && submittedByRole !== 'LEAD') {
+    const innerTasks = await prisma.task.findMany({
+      where: kind === 'group' ? { teamId, groupId: id } : { teamId, subgroupId: id },
+      select: { assigneeId: true },
+    });
+    for (const t of innerTasks) {
+      if (t.assigneeId && t.assigneeId !== user.memberId) {
+        memberTargets.add(t.assigneeId);
+      }
+    }
+  }
+
+  for (const targetMemberId of memberTargets) {
     await createAndEmitNotification({
       teamId,
       type: NotificationType.PR_CHANGES_REQUESTED,
       targetRole: 'MEMBER',
-      targetMemberId: ownerAssigneeId,
+      targetMemberId,
       senderName: reviewerName,
       taskTitle: targetName,
-      message: `${reviewerName} вернул(а) PR ${label} «${targetName}» на доработку${details}`,
+      message,
+    });
+  }
+
+  if ((ownerAssignedToLead || submittedByRole === 'LEAD') && user.role !== 'LEAD') {
+    await createAndEmitNotification({
+      teamId,
+      type: NotificationType.PR_CHANGES_REQUESTED,
+      targetRole: 'LEAD',
+      senderName: reviewerName,
+      taskTitle: targetName,
+      message,
     });
   }
 

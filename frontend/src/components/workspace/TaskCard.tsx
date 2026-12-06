@@ -61,12 +61,16 @@ export function TaskCard({
     DONE: { text: t('statusDone'), className: 'bg-gray-200/80 text-gray-600' },
   };
 
+  const hasChangesRequested = Boolean(task.reviewComment && !isDone && task.status !== 'IN_REVIEW');
+
   return (
     <article
       onClick={() => onOpen(task)}
       className={`group border rounded-xl p-4 flex flex-col justify-between gap-3 transition-all duration-150 cursor-pointer ${
         isDone
           ? 'border-gray-200 bg-gray-100/85 opacity-75 grayscale-[35%] hover:opacity-90'
+          : hasChangesRequested
+          ? 'border-amber-300 bg-amber-50/20 hover:border-amber-400 hover:shadow-xs'
           : variant === 'review'
           ? 'border-purple-200 bg-purple-50/25 hover:border-purple-300 hover:shadow-xs'
           : 'border-gray-200 bg-white hover:border-gray-300 hover:shadow-xs'
@@ -78,12 +82,19 @@ export function TaskCard({
             {task.tags.slice(0, 3).map((tag) => (
               <TagBadge key={tag.id} tag={tag} />
             ))}
-            {variant !== 'common' && (
-              <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium ${statusLabel[task.status].className}`}
-              >
-                {statusLabel[task.status].text}
+            {hasChangesRequested ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300">
+                <MessageSquareWarning className="w-3 h-3 text-amber-700" />
+                {t('changesRequestedBadge')}
               </span>
+            ) : (
+              variant !== 'common' && (
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium ${statusLabel[task.status].className}`}
+                >
+                  {statusLabel[task.status].text}
+                </span>
+              )
             )}
           </div>
 

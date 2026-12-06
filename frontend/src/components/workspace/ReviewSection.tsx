@@ -8,6 +8,7 @@ import {
   User as UserIcon,
   Folder,
   CornerDownRight,
+  MessageSquareWarning,
 } from 'lucide-react';
 import type { ReviewContainerItem, Task, UserRole, WorkspaceMember } from '../../types';
 import { Button } from '../ui/Button';
@@ -17,6 +18,8 @@ import { useI18n } from '../../context/LanguageContext';
 interface ReviewSectionProps {
   tasks: Task[];
   containers: ReviewContainerItem[];
+  returnedTasks: Task[];
+  returnedContainers: ReviewContainerItem[];
   userRole: UserRole;
   currentMemberId: string | null;
   members: WorkspaceMember[];
@@ -39,6 +42,8 @@ interface ReviewSectionProps {
 export function ReviewSection({
   tasks,
   containers,
+  returnedTasks,
+  returnedContainers,
   userRole,
   currentMemberId,
   members,
@@ -418,6 +423,129 @@ export function ReviewSection({
               </article>
             );
           })}
+        </div>
+      )}
+
+      {/* Returned for changes section */}
+      {(returnedContainers.length > 0 || returnedTasks.length > 0) && (
+        <div className="pt-6 border-t border-gray-200/80 space-y-3">
+          <div className="flex items-center gap-2">
+            <MessageSquareWarning className="w-4 h-4 text-amber-600" />
+            <h3 className="text-sm sm:text-base font-semibold text-gray-900">
+              {t('reviewReturnedHeading')}
+            </h3>
+            <span className="font-mono text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
+              {returnedContainers.length + returnedTasks.length}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {returnedContainers.map((item) => (
+              <article
+                key={`returned:${item.kind}:${item.id}`}
+                onClick={() => onOpenContainer(item)}
+                className="bg-white border border-amber-300/90 rounded-xl p-4 space-y-2.5 hover:border-amber-400 hover:shadow-xs transition-all cursor-pointer"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border"
+                      style={{
+                        backgroundColor: `${item.groupColor}14`,
+                        borderColor: `${item.groupColor}35`,
+                        color: item.groupColor,
+                      }}
+                    >
+                      {item.kind === 'group' ? (
+                        <Folder className="w-3 h-3" />
+                      ) : (
+                        <CornerDownRight className="w-3 h-3" />
+                      )}
+                      {item.kind === 'group' ? t('groupBadge') : t('subgroupBadge')}
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300">
+                      <MessageSquareWarning className="w-3 h-3 text-amber-700" />
+                      {t('changesRequestedBadge')}
+                    </span>
+                  </div>
+                  <span className="font-mono text-xs text-gray-500">
+                    {item.doneTasks}/{item.totalTasks}
+                  </span>
+                </div>
+
+                <div>
+                  {item.kind === 'subgroup' && (
+                    <p className="text-[11px] text-gray-400 truncate mb-0.5">{item.groupName}</p>
+                  )}
+                  <h4 className="text-[15px] font-semibold text-gray-900 leading-snug">
+                    {item.name}
+                  </h4>
+                </div>
+
+                {item.reviewComment && (
+                  <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200/80 text-xs text-amber-950 whitespace-pre-wrap break-words">
+                    {item.reviewComment}
+                  </div>
+                )}
+
+                {item.prUrl && (
+                  <a
+                    href={item.prUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 text-[#1D4ED8] border border-blue-200/80 text-xs font-mono hover:bg-blue-100/80 transition-colors max-w-full"
+                  >
+                    <GitPullRequest className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{item.prUrl}</span>
+                    <ExternalLink className="w-3 h-3 shrink-0 opacity-70" />
+                  </a>
+                )}
+              </article>
+            ))}
+
+            {returnedTasks.map((task) => (
+              <article
+                key={`returned:task:${task.id}`}
+                onClick={() => onOpenTask(task)}
+                className="bg-white border border-amber-300/90 rounded-xl p-4 space-y-2.5 hover:border-amber-400 hover:shadow-xs transition-all cursor-pointer"
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300">
+                    <MessageSquareWarning className="w-3 h-3 text-amber-700" />
+                    {t('changesRequestedBadge')}
+                  </span>
+                  {task.tags.slice(0, 3).map((tag) => (
+                    <TagBadge key={tag.id} tag={tag} />
+                  ))}
+                </div>
+
+                <h4 className="text-[15px] font-semibold text-gray-900 leading-snug">
+                  {task.title}
+                </h4>
+
+                {task.reviewComment && (
+                  <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200/80 text-xs text-amber-950 whitespace-pre-wrap break-words">
+                    {task.reviewComment}
+                  </div>
+                )}
+
+                {task.prUrl && (
+                  <a
+                    href={task.prUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 text-[#1D4ED8] border border-blue-200/80 text-xs font-mono hover:bg-blue-100/80 transition-colors max-w-full"
+                  >
+                    <GitPullRequest className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{task.prUrl}</span>
+                    <ExternalLink className="w-3 h-3 shrink-0 opacity-70" />
+                  </a>
+                )}
+              </article>
+            ))}
+          </div>
         </div>
       )}
     </section>

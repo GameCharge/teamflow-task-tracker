@@ -8,6 +8,7 @@ import {
   GitPullRequest,
   Eye,
   EyeOff,
+  MessageSquareWarning,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import { syncWebPushSubscription } from '../utils/push';
@@ -396,6 +397,90 @@ export function WorkspacePage() {
 
   const totalReviewCount = reviewTasks.length + reviewContainers.length;
 
+  // Returned for changes (tasks, groups, subgroups) — visible at top of workspace & in Review tab
+  const returnedTasks = useMemo(() => {
+    const list = tasks.filter(
+      (t) => Boolean(t.reviewComment) && t.status !== 'DONE' && t.status !== 'IN_REVIEW'
+    );
+    if (isLead) return list;
+    return list.filter(
+      (t) =>
+        t.assigneeId === user?.memberId ||
+        t.prSubmittedByMemberId === user?.memberId ||
+        (!t.assigneeId && !t.assignedToLead)
+    );
+  }, [tasks, isLead, user?.memberId]);
+
+  const returnedContainers = useMemo<ReviewContainerItem[]>(() => {
+    const items: ReviewContainerItem[] = [];
+    for (const g of workspace?.groups ?? []) {
+      if (g.reviewComment && g.status !== 'DONE' && g.status !== 'IN_REVIEW') {
+        const isMine =
+          isLead ||
+          g.assigneeId === user?.memberId ||
+          g.prSubmittedByMemberId === user?.memberId ||
+          (!g.assigneeId && !g.assignedToLead);
+        if (isMine) {
+          const st = groupTaskStats.get(g.id) ?? { total: 0, done: 0 };
+          items.push({
+            kind: 'group',
+            id: g.id,
+            groupId: g.id,
+            groupName: g.name,
+            groupColor: g.color,
+            name: g.name,
+            shortDescription: g.shortDescription,
+            status: g.status,
+            prUrl: g.prUrl,
+            assigneeId: g.assigneeId,
+            assignee: g.assignee,
+            reviewerId: g.reviewerId,
+            reviewer: g.reviewer,
+            reviewComment: g.reviewComment,
+            totalTasks: st.total,
+            doneTasks: st.done,
+          });
+        }
+      }
+      for (const sg of g.subgroups) {
+        if (sg.reviewComment && sg.status !== 'DONE' && sg.status !== 'IN_REVIEW') {
+          const effAssignee = sg.assigneeId ?? g.assigneeId;
+          const effLead = sg.assignedToLead || (!sg.assigneeId && g.assignedToLead);
+          const isMine =
+            isLead ||
+            effAssignee === user?.memberId ||
+            sg.prSubmittedByMemberId === user?.memberId ||
+            (!effAssignee && !effLead);
+          if (isMine) {
+            const sgTasks = tasks.filter((t) => t.subgroupId === sg.id);
+            const doneCount = sgTasks.filter((t) => t.status === 'DONE').length;
+            items.push({
+              kind: 'subgroup',
+              id: sg.id,
+              groupId: g.id,
+              groupName: g.name,
+              groupColor: g.color,
+              name: sg.name,
+              shortDescription: sg.shortDescription,
+              status: sg.status,
+              prUrl: sg.prUrl,
+              assigneeId: effAssignee,
+              assignee: sg.assignee ?? g.assignee,
+              reviewerId: sg.reviewerId,
+              reviewer: sg.reviewer,
+              reviewComment: sg.reviewComment,
+              totalTasks: sgTasks.length,
+              doneTasks: doneCount,
+            });
+          }
+        }
+      }
+    }
+    return items;
+  }, [workspace?.groups, groupTaskStats, tasks, isLead, user?.memberId]);
+
+  const totalReturnedCount = returnedTasks.length + returnedContainers.length;
+
   const rawAssignedTasks = useMemo(() => {
     const withAssignee = tasks.filter((t) => !t.groupId && t.assigneeId !== null);
     if (isLead) {
@@ -468,7 +553,11 @@ export function WorkspacePage() {
       setActiveTab('bugs');
       return;
     }
-    if (notification.type === 'PR_SUBMITTED' || notification.type === 'REVIEW_ASSIGNED') {
+    if (
+      notification.type === 'PR_SUBMITTED' ||
+      notification.type === 'REVIEW_ASSIGNED' ||
+      (notification.type === 'PR_CHANGES_REQUESTED' && !notification.taskId)
+    ) {
       setActiveTab('review');
       if (notification.taskId) {
         await handleOpenTaskById(notification.taskId);
@@ -808,6 +897,8 @@ export function WorkspacePage() {
           <ReviewSection
             tasks={reviewTasks}
             containers={reviewContainers}
+            returnedTasks={returnedTasks}
+            returnedContainers={returnedContainers}
             userRole={user.role}
             currentMemberId={user.memberId}
             members={workspace?.members ?? []}
@@ -867,6 +958,71 @@ export function WorkspacePage() {
           />
         ) : (
           <div className="space-y-8">
+            {/* Highlighted block: PRs returned for changes (Tasks, Groups, Subgroups) */}
+            {totalReturnedCount > 0 && (
+              <section
+                aria-labelledby="changes-requested-heading"
+                className="p-4 rounded-2xl bg-amber-50/70 border border-amber-300/90 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <MessageSquareWarning className="w-4 h-4 text-amber-700" />
+                      <h2
+                        id="changes-requested-heading"
+                        className="text-sm sm:text-base font-semibold text-amber-950"
+                      >
+                        {t('changesRequestedBlockTitle')}
+                      </h2>
+                      <span className="font-mono text-xs px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900">
+                        {totalReturnedCount}
+                      </span>
+                    </div>
+                    <p className="text-xs text-amber-800/90 mt-0.5">
+                      {t('changesRequestedBlockHint')}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {returnedContainers.map((item) => (
+                    <ContainerCard
+                      key={`top-returned:${item.kind}:${item.id}`}
+                      kind={item.kind}
+                      name={item.name}
+                      color={item.groupColor}
+                      shortDescription={item.shortDescription}
+                      assigneeName={item.assignee?.name ?? null}
+                      requirePr={true}
+                      status={item.status}
+                      reviewComment={item.reviewComment}
+                      totalTasks={item.totalTasks}
+                      doneTasks={item.doneTasks}
+                      onOpen={() => {
+                        setOpenedGroupId(item.groupId);
+                        setOpenedSubgroupId(item.kind === 'subgroup' ? item.id : null);
+                      }}
+                    />
+                  ))}
+                  {returnedTasks.map((task) => (
+                    <TaskCard
+                      key={`top-returned:task:${task.id}`}
+                      task={task}
+                      variant="assigned"
+                      userRole={user.role}
+                      currentMemberId={user.memberId}
+                      busyTaskId={busyTaskId}
+                      onOpen={handleOpenTask}
+                      onTake={handleTakeTask}
+                      onSetInProgress={handleSetInProgress}
+                      onComplete={handleCompleteRequest}
+                      onAskHelp={setHelpTarget}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+
             {/* Highlighted block for Member: tasks & groups/subgroups assigned to them for PR review */}
             {!isLead && totalReviewCount > 0 && (
               <section
@@ -982,6 +1138,12 @@ export function WorkspacePage() {
                         status={group.status}
                         groupStatus={groupStatus}
                         reviewComment={group.reviewComment}
+                        hasSubgroupChangesRequested={group.subgroups.some(
+                          (sg) =>
+                            Boolean(sg.reviewComment) &&
+                            sg.status !== 'DONE' &&
+                            sg.status !== 'IN_REVIEW'
+                        )}
                         subgroupsCount={group.subgroups.length}
                         totalTasks={st.total}
                         doneTasks={st.done}
@@ -1090,6 +1252,12 @@ export function WorkspacePage() {
                         status={group.status}
                         groupStatus={groupStatus}
                         reviewComment={group.reviewComment}
+                        hasSubgroupChangesRequested={group.subgroups.some(
+                          (sg) =>
+                            Boolean(sg.reviewComment) &&
+                            sg.status !== 'DONE' &&
+                            sg.status !== 'IN_REVIEW'
+                        )}
                         subgroupsCount={group.subgroups.length}
                         totalTasks={st.total}
                         doneTasks={st.done}

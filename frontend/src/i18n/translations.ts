@@ -311,6 +311,11 @@ export const translations = {
     groupStatusWaiting: 'Ожидает',
     groupStatusInProgress: 'В работе',
     groupStatusDone: 'Выполнена',
+    changesRequestedBadge: 'На доработке',
+    changesRequestedBlockTitle: 'Требуют доработки',
+    changesRequestedBlockHint: 'Эти Pull Request вернули с ревью — исправьте замечания и отправьте PR повторно',
+    subgroupNeedsChangesBadge: 'Есть доработки',
+    reviewReturnedHeading: 'Возвращены на доработку',
 
     // MCP Integration
     mcpBtn: 'MCP',
@@ -638,6 +643,11 @@ export const translations = {
     groupStatusWaiting: 'Waiting',
     groupStatusInProgress: 'In progress',
     groupStatusDone: 'Completed',
+    changesRequestedBadge: 'Changes requested',
+    changesRequestedBlockTitle: 'Changes requested',
+    changesRequestedBlockHint: 'These Pull Requests were returned from review — address feedback and resubmit',
+    subgroupNeedsChangesBadge: 'Needs fixes',
+    reviewReturnedHeading: 'Returned for changes',
 
     // MCP Integration
     mcpBtn: 'MCP',

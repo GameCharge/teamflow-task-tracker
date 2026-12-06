@@ -21,6 +21,7 @@ interface ContainerCardProps {
   status?: TaskStatus;
   groupStatus?: GroupComputedStatus;
   reviewComment?: string | null;
+  hasSubgroupChangesRequested?: boolean;
   subgroupsCount?: number;
   totalTasks: number;
   doneTasks: number;
@@ -37,6 +38,7 @@ export function ContainerCard({
   status = 'OPEN',
   groupStatus,
   reviewComment,
+  hasSubgroupChangesRequested,
   subgroupsCount,
   totalTasks,
   doneTasks,
@@ -52,6 +54,7 @@ export function ContainerCard({
         ? status === 'DONE'
         : allTasksDone;
   const isInReview = status === 'IN_REVIEW';
+  const hasChangesRequested = Boolean(reviewComment && !isCompleted && !isInReview);
 
   const groupStatusBadge: Record<GroupComputedStatus, { text: string; className: string }> = {
     WAITING: {
@@ -74,9 +77,11 @@ export function ContainerCard({
       className={`group border rounded-xl p-4 flex flex-col justify-between gap-3 transition-all duration-150 cursor-pointer ${
         isCompleted
           ? 'border-gray-200 bg-gray-100/80 opacity-80 hover:opacity-95'
-          : isInReview
-            ? 'border-purple-300/80 bg-white hover:border-purple-400 hover:shadow-xs'
-            : 'border-gray-200 bg-white hover:border-[#2563EB]/40 hover:shadow-xs'
+          : hasChangesRequested || hasSubgroupChangesRequested
+            ? 'border-amber-300 bg-amber-50/20 hover:border-amber-400 hover:shadow-xs'
+            : isInReview
+              ? 'border-purple-300/80 bg-white hover:border-purple-400 hover:shadow-xs'
+              : 'border-gray-200 bg-white hover:border-[#2563EB]/40 hover:shadow-xs'
       }`}
     >
       <div className="space-y-2.5">
@@ -106,7 +111,17 @@ export function ContainerCard({
               </span>
             )}
 
-            {isInReview ? (
+            {hasChangesRequested ? (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-semibold">
+                <MessageSquareWarning className="w-3 h-3 text-amber-700" />
+                {t('changesRequestedBadge')}
+              </span>
+            ) : hasSubgroupChangesRequested ? (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-semibold">
+                <MessageSquareWarning className="w-3 h-3 text-amber-700" />
+                {t('subgroupNeedsChangesBadge')}
+              </span>
+            ) : isInReview ? (
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-purple-100 text-purple-800 border border-purple-300 text-[11px] font-medium">
                 <GitPullRequest className="w-3 h-3" />
                 {t('containerPrInReviewBadge')}
